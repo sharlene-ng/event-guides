@@ -30,6 +30,22 @@ const layoutLabel: Record<string, string> = {
   banquet: "Fishbone",
 };
 
+function parseLocalDate(s: string): Date {
+  const [y, m, d] = String(s).split("-").map(Number);
+  return new Date(y, (m || 1) - 1, d || 1);
+}
+
+// "2027-01-21" → "Thu, 21 Jan 2027"
+function fmtDay(s: string): string {
+  if (!s) return "";
+  return parseLocalDate(s).toLocaleDateString("en-MY", {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+}
+
 type StatusFilter =
   | "pending"
   | "approved"
@@ -294,8 +310,8 @@ export default function AdminPanel({ initialEvents }: { initialEvents: SOPEvent[
               )}
             </div>
             <p className="text-sm text-gray-500">
-              {e.date}
-              {e.endDate && e.endDate !== e.date && ` → ${e.endDate}`}
+              {fmtDay(String(e.date))}
+              {e.endDate && e.endDate !== e.date && ` → ${fmtDay(String(e.endDate))}`}
               {e.startTime && ` · ${e.startTime}`}
               {e.endTime && `–${e.endTime}`} · {e.pax} pax ·{" "}
               {layoutLabel[String(e.layout)] || e.layout}
