@@ -35,15 +35,21 @@ function parseLocalDate(s: string): Date {
   return new Date(y, (m || 1) - 1, d || 1);
 }
 
-// "2027-01-21" → "Thu, 21 Jan 2027"
-function fmtDay(s: string): string {
-  if (!s) return "";
-  return parseLocalDate(s).toLocaleDateString("en-MY", {
-    weekday: "short",
+// Renders "Thu, 21 Jan 2027" with the weekday in bold so the day stands out.
+function EventDate({ iso }: { iso: string }) {
+  if (!iso) return null;
+  const d = parseLocalDate(iso);
+  const dow = d.toLocaleDateString("en-MY", { weekday: "short" });
+  const rest = d.toLocaleDateString("en-MY", {
     day: "numeric",
     month: "short",
     year: "numeric",
   });
+  return (
+    <>
+      <span className="font-semibold text-gray-700">{dow}</span>, {rest}
+    </>
+  );
 }
 
 type StatusFilter =
@@ -310,8 +316,13 @@ export default function AdminPanel({ initialEvents }: { initialEvents: SOPEvent[
               )}
             </div>
             <p className="text-sm text-gray-500">
-              {fmtDay(String(e.date))}
-              {e.endDate && e.endDate !== e.date && ` → ${fmtDay(String(e.endDate))}`}
+              <EventDate iso={String(e.date)} />
+              {e.endDate && e.endDate !== e.date && (
+                <>
+                  {" → "}
+                  <EventDate iso={String(e.endDate)} />
+                </>
+              )}
               {e.startTime && ` · ${e.startTime}`}
               {e.endTime && `–${e.endTime}`} · {e.pax} pax ·{" "}
               {layoutLabel[String(e.layout)] || e.layout}
