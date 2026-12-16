@@ -50,11 +50,13 @@ export default function CalendarView({
   holidays = [],
   schoolHolidays = [],
   reserved = [],
+  ninthColor = "#1e3a8a",
 }: {
   events: SOPEvent[];
   holidays?: Holiday[];
   schoolHolidays?: SchoolHoliday[];
   reserved?: Reserved[];
+  ninthColor?: string;
 }) {
   // Lookup map: "YYYY-MM-DD" → holiday name
   const holidayByDate = useMemo(() => {
@@ -380,6 +382,8 @@ export default function CalendarView({
                 const textCls = colorCls.match(/text-\S+/)?.[0] || "";
                 const isReserved = b.event.status === "reserved";
                 const isPending = b.event.status === "pending";
+                // 9th Floor confirmed bookings all share one admin-set colour.
+                const isNinth = b.event.venue === "9th" && !isPending && !isReserved;
                 const radius = `${radiusLeft}px ${radiusRight}px ${radiusRight}px ${radiusLeft}px`;
                 const titleSuffix = isReserved ? " (Reserved)" : isPending ? " (Pending approval)" : "";
                 return (
@@ -402,17 +406,20 @@ export default function CalendarView({
                       className={`absolute inset-0 border ${
                         isPending || isReserved
                           ? "bg-gray-100 border-gray-400 opacity-60"
-                          : colorCls
+                          : isNinth
+                            ? ""
+                            : colorCls
                       }`}
                       style={{
                         borderRadius: radius,
                         borderWidth: isReserved || isPending ? 1.5 : 1,
                         borderStyle: isPending || isReserved ? "dotted" : "solid",
+                        ...(isNinth ? { background: ninthColor, borderColor: ninthColor } : {}),
                       }}
                     />
                     {/* Content layer — stays at full opacity */}
                     <span
-                      className={`relative flex items-center gap-1 px-1.5 leading-none w-full text-[10px] font-medium truncate ${isPending || isReserved ? "text-gray-500" : textCls}`}
+                      className={`relative flex items-center gap-1 px-1.5 leading-none w-full text-[10px] font-medium truncate ${isPending || isReserved ? "text-gray-500" : isNinth ? "text-white" : textCls}`}
                     >
                       {isReserved && (
                         <span className="text-[8px] font-bold uppercase tracking-wide bg-red-600 text-white rounded px-1 py-px leading-none flex-shrink-0">
@@ -496,6 +503,13 @@ export default function CalendarView({
             {p.label}
           </span>
         ))}
+        <span className="inline-flex items-center gap-1.5">
+          <span
+            className="w-4 h-2 rounded border border-black/10"
+            style={{ background: ninthColor }}
+          />
+          <span className="font-semibold text-gray-700">9th Floor</span>
+        </span>
       </div>
     </div>
   );

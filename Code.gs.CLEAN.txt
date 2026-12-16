@@ -39,6 +39,8 @@ function handle(e) {
       case 'listContacts':   return json({ ok: true, contacts: listContacts() });
       case 'listPricing':    return json({ ok: true, pricing: listPricing() });
       case 'listHallInfo':   return json({ ok: true, hallInfo: listHallInfo() });
+      case 'listSettings':   return json({ ok: true, settings: listSettings() });
+      case 'setSetting':     return json({ ok: true, setting: setSetting(body) });
       case 'listHolidays':   return json({ ok: true, holidays: listHolidays() });
       case 'createHoliday':  return json({ ok: true, holiday: createHoliday(body) });
       case 'deleteHoliday':  deleteHoliday(body); return json({ ok: true });
@@ -61,7 +63,7 @@ const HEADERS_EVENTS = [
   'id','name','date','endDate','startTime','endTime','pax','layout',
   'organizer','organizerContact','projectType','pic',
   'requirements','status','createdAt','approvedAt','approvedBy','checklistState',
-  'posterUrl','posterViewUrl'
+  'posterUrl','posterViewUrl','venue'
 ];
 
 function getSheet() {
@@ -73,6 +75,11 @@ function getSheet() {
     sheet.getRange(1,1,1,HEADERS_EVENTS.length).setFontWeight('bold').setBackground('#f3f4f6');
     sheet.setFrozenRows(1);
   }
+  // Migration: ensure any newly-added columns (e.g. 'venue') exist on an existing sheet
+  var _hdr = sheet.getRange(1, 1, 1, Math.max(sheet.getLastColumn(), 1)).getValues()[0];
+  HEADERS_EVENTS.forEach(function(h){
+    if (_hdr.indexOf(h) === -1) { sheet.getRange(1, sheet.getLastColumn() + 1).setValue(h); }
+  });
   sheet.getRange(1, 1, sheet.getMaxRows(), HEADERS_EVENTS.length).setNumberFormat('@');
   return sheet;
 }
@@ -114,6 +121,7 @@ function createEvent(payload) {
     if (h === 'requirements') return JSON.stringify(payload.requirements || {});
     if (h === 'checklistState') return '{}';
     if (h === 'endDate' && !payload.endDate) return payload.date || '';
+    if (h === 'venue') return payload.venue || 'big';
     return _escapeFormula_(payload[h]);
   });
   sheet.appendRow(row);
@@ -314,6 +322,24 @@ const SEED_HALLINFO = [
   ['capacity', '100', 'pax', '3']
 ];
 function listHallInfo() { return readTab('HallInfo', HEADERS_HALLINFO, SEED_HALLINFO); }
+
+const HEADERS_SETTINGS = ['key','value'];
+const SEED_SETTINGS = [['venue9thColor', '#1e3a8a']];
+function listSettings() { return readTab('Settings', HEADERS_SETTINGS, SEED_SETTINGS); }
+function setSetting(body) {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let sheet = ss.getSheetByName('Settings');
+  if (!sheet) { listSettings(); sheet = ss.getSheetByName('Settings'); }
+  const key = String((body && body.key) || '');
+  const value = String((body && body.value) || '');
+  if (!key) throw new Error('key required');
+  const data = sheet.getDataRange().getValues();
+  for (let i = 1; i < data.length; i++) {
+    if (String(data[i][0]) === key) { sheet.getRange(i + 1, 2).setValue(value); return { key: key, value: value }; }
+  }
+  sheet.appendRow([key, value]);
+  return { key: key, value: value };
+}
 
 function readTab(name, headers, seed) {
   const ss = SpreadsheetApp.getActiveSpreadsheet();

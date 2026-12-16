@@ -176,6 +176,12 @@ export default function AdminPanel({ initialEvents }: { initialEvents: SOPEvent[
           >
             Reserved dates →
           </Link>
+          <Link
+            href="/admin/venue"
+            className="text-xs font-semibold text-purple-600 hover:text-purple-700"
+          >
+            9th Floor colour →
+          </Link>
           <button
             onClick={logout}
             className="text-xs text-gray-400 hover:text-gray-700"
@@ -314,6 +320,11 @@ export default function AdminPanel({ initialEvents }: { initialEvents: SOPEvent[
                   {e.projectType}
                 </span>
               )}
+              {e.venue === "9th" && (
+                <span className="text-[10px] uppercase tracking-wide bg-slate-800 text-white px-2 py-0.5 rounded">
+                  9th Floor
+                </span>
+              )}
             </div>
             <p className="text-sm text-gray-500">
               <EventDate iso={String(e.date)} />
@@ -435,6 +446,7 @@ function EditForm({
   // Admin assignment
   const [projectType, setProjectType] = useState(String(event.projectType || ""));
   const [pic, setPic] = useState(event.pic || "");
+  const [venue, setVenue] = useState(String(event.venue || "big"));
 
   // Requirements + speaker + display
   const [reqs, setReqs] = useState({
@@ -463,6 +475,7 @@ function EditForm({
       organizerContact,
       projectType,
       pic,
+      venue,
       requirements: reqs,
     });
   }
@@ -537,6 +550,16 @@ function EditForm({
                 <option value="theater">Theater</option>
                 <option value="classroom">Classroom</option>
                 <option value="banquet">Fishbone</option>
+              </select>
+            </Field>
+            <Field label="Venue">
+              <select
+                value={venue}
+                onChange={(e) => setVenue(e.target.value)}
+                className="w-full px-3 py-2 border border-gray-200 rounded-md text-sm bg-white focus:ring-2 focus:ring-blue-500 outline-none"
+              >
+                <option value="big">BIG Hall</option>
+                <option value="9th">9th Floor</option>
               </select>
             </Field>
           </div>

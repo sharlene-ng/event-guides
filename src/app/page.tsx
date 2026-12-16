@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { listEvents, listHolidays, listSchoolHolidays, listReserved, type Holiday, type SchoolHoliday, type Reserved, type SOPEvent } from "@/lib/sheets";
+import { listEvents, listHolidays, listSchoolHolidays, listReserved, listSettings, DEFAULT_NINTH_COLOR, type Holiday, type SchoolHoliday, type Reserved, type SOPEvent } from "@/lib/sheets";
 import HomeTabs from "@/components/HomeTabs";
 import ShareLinkButton from "@/components/ShareLinkButton";
 import BookingRules from "@/components/BookingRules";
@@ -11,17 +11,19 @@ export default async function V2Home() {
   let holidays: Holiday[] = [];
   let schoolHolidays: SchoolHoliday[] = [];
   let reserved: Reserved[] = [];
+  let ninthColor = DEFAULT_NINTH_COLOR;
   let backendError: string | null = null;
 
   try {
     // Show confirmed (approved) + reserved + pending on home page; hide cancelled / rejected
-    // Fetch holidays/reserved in parallel — each fails soft to [] if the backend
+    // Fetch holidays/reserved/settings in parallel — each fails soft if the backend
     // doesn't support it yet.
-    const [all, hols, schoolHols, res] = await Promise.all([
+    const [all, hols, schoolHols, res, settings] = await Promise.all([
       listEvents(),
       listHolidays(),
       listSchoolHolidays(),
       listReserved(),
+      listSettings(),
     ]);
     allVisible = all.filter(
       (e) => e.status === "approved" || e.status === "reserved" || e.status === "pending",
@@ -29,6 +31,7 @@ export default async function V2Home() {
     holidays = hols;
     schoolHolidays = schoolHols;
     reserved = res;
+    ninthColor = settings.venue9thColor || DEFAULT_NINTH_COLOR;
   } catch (err) {
     backendError = String(err);
   }
@@ -113,7 +116,7 @@ export default async function V2Home() {
         </Link>
       </div>
 
-      <HomeTabs events={allVisible} holidays={holidays} schoolHolidays={schoolHolidays} reserved={reserved} />
+      <HomeTabs events={allVisible} holidays={holidays} schoolHolidays={schoolHolidays} reserved={reserved} ninthColor={ninthColor} />
     </div>
   );
 }

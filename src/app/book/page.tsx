@@ -10,7 +10,7 @@ import TimeSelect from "@/components/TimeSelect";
 const MAX_VEHICLES = 2;
 
 type Vehicle = { plate: string; model: string; color: string };
-type BookedRange = { start: string; end: string; name: string };
+type BookedRange = { start: string; end: string; name: string; venue?: string };
 
 type Prefill = {
   name: string;
@@ -148,6 +148,13 @@ function BookingPageInner() {
   // Booked dates from API
   const [bookedRanges, setBookedRanges] = useState<BookedRange[]>([]);
 
+  // Selected venue — BIG Hall (default) or 9th Floor. Availability is per-venue.
+  const [venue, setVenue] = useState<"big" | "9th">("big");
+  function pickVenue(v: "big" | "9th") {
+    if (v !== venue) setRange(undefined);
+    setVenue(v);
+  }
+
   // Parking state
   const [parkingRequested, setParkingRequested] = useState(false);
   const [vehicles, setVehicles] = useState<Vehicle[]>([
@@ -227,6 +234,7 @@ function BookingPageInner() {
           sourceName: ev.name || "this event",
         };
         setPrefill(prefillData);
+        if (ev.venue === "9th") setVenue("9th");
         setParkingRequested(prefillData.parking);
         if (sourceVehicles.length > 0) setVehicles(sourceVehicles);
         setLoadingPrefill(false);
@@ -235,10 +243,12 @@ function BookingPageInner() {
   }, [duplicateId]);
 
   // Build disabled date ranges for the DayPicker
-  const disabledRanges = bookedRanges.map((r) => ({
-    from: parseLocalDate(r.start),
-    to: parseLocalDate(r.end),
-  }));
+  const disabledRanges = bookedRanges
+    .filter((r) => (r.venue || "big") === venue)
+    .map((r) => ({
+      from: parseLocalDate(r.start),
+      to: parseLocalDate(r.end),
+    }));
   // Also disable past dates
   const today = new Date();
   today.setHours(0, 0, 0, 0);
@@ -319,6 +329,7 @@ function BookingPageInner() {
       endTime: fd.get("endTime") as string,
       pax: Number(fd.get("pax") || 0),
       layout: fd.get("layout") as string,
+      venue,
       organizer: fd.get("eventOwner") as string,
       organizerContact: [phone, email].filter(Boolean).join(" | "),
       projectType: "",
@@ -468,6 +479,41 @@ function BookingPageInner() {
                 BIG Hall capacity is 100 people.
               </p>
             </div>
+          </Card>
+
+          {/* Venue */}
+          <Card label="Venue">
+            <div className="grid grid-cols-2 gap-3">
+              <button
+                type="button"
+                onClick={() => pickVenue("big")}
+                aria-pressed={venue === "big"}
+                className={`text-left border rounded-lg p-3.5 transition-colors ${
+                  venue === "big"
+                    ? "border-blue-500 bg-blue-50 ring-2 ring-blue-200"
+                    : "border-gray-200 hover:border-blue-300"
+                }`}
+              >
+                <p className="font-semibold text-sm text-gray-900">🏛️ BIG Hall</p>
+                <p className="text-xs text-gray-500 mt-0.5">Up to 100 pax · default</p>
+              </button>
+              <button
+                type="button"
+                onClick={() => pickVenue("9th")}
+                aria-pressed={venue === "9th"}
+                className={`text-left border rounded-lg p-3.5 transition-colors ${
+                  venue === "9th"
+                    ? "border-blue-500 bg-blue-50 ring-2 ring-blue-200"
+                    : "border-gray-200 hover:border-blue-300"
+                }`}
+              >
+                <p className="font-semibold text-sm text-gray-900">🏢 9th Floor</p>
+                <p className="text-xs text-gray-500 mt-0.5">Up to 100 pax</p>
+              </button>
+            </div>
+            <p className="text-xs text-gray-400">
+              Greyed-out dates below are already booked for the selected venue.
+            </p>
           </Card>
 
           {/* Date & time */}

@@ -43,11 +43,13 @@ export default function HomeTabs({
   holidays,
   schoolHolidays = [],
   reserved = [],
+  ninthColor = "#1e3a8a",
 }: {
   events: SOPEvent[];
   holidays: Holiday[];
   schoolHolidays?: SchoolHoliday[];
   reserved?: Reserved[];
+  ninthColor?: string;
 }) {
   const [tab, setTab] = useState<TabKey>("calendar");
 
@@ -136,9 +138,9 @@ export default function HomeTabs({
 
       {/* Active view */}
       {tab === "calendar" ? (
-        <CalendarView events={events} holidays={holidays} schoolHolidays={schoolHolidays} reserved={reserved} />
+        <CalendarView events={events} holidays={holidays} schoolHolidays={schoolHolidays} reserved={reserved} ninthColor={ninthColor} />
       ) : (
-        <ListView monthKeys={monthKeys} grouped={grouped} />
+        <ListView monthKeys={monthKeys} grouped={grouped} ninthColor={ninthColor} />
       )}
     </div>
   );
@@ -173,9 +175,11 @@ function TabBtn({
 function ListView({
   monthKeys,
   grouped,
+  ninthColor,
 }: {
   monthKeys: string[];
   grouped: Record<string, SOPEvent[]>;
+  ninthColor: string;
 }) {
   if (monthKeys.length === 0) {
     return (
@@ -207,7 +211,7 @@ function ListView({
           </h3>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             {grouped[key].map((e) => (
-              <EventCard key={e.id} event={e} />
+              <EventCard key={e.id} event={e} ninthColor={ninthColor} />
             ))}
           </div>
         </div>
@@ -216,7 +220,7 @@ function ListView({
   );
 }
 
-function EventCard({ event }: { event: SOPEvent }) {
+function EventCard({ event, ninthColor }: { event: SOPEvent; ninthColor: string }) {
   const start = parseLocalDate(String(event.date));
   const end = event.endDate ? parseLocalDate(String(event.endDate)) : start;
   const isMultiDay = end.toDateString() !== start.toDateString();
@@ -258,6 +262,14 @@ function EventCard({ event }: { event: SOPEvent }) {
           {isReserved && (
             <span className="text-[8px] font-bold uppercase tracking-wide bg-red-600 text-white rounded px-1 py-px leading-none flex-shrink-0">
               TBC
+            </span>
+          )}
+          {event.venue === "9th" && (
+            <span
+              className="text-[8px] font-bold uppercase tracking-wide text-white rounded px-1 py-px leading-none flex-shrink-0"
+              style={{ background: ninthColor }}
+            >
+              9th Floor
             </span>
           )}
         </div>

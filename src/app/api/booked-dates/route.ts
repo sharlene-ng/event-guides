@@ -11,6 +11,7 @@ export async function GET() {
         end: String(e.endDate || e.date),
         name: String(e.name || ""),
         tentative: e.status === "reserved",
+        venue: String(e.venue || "big"),
       }));
     return NextResponse.json({ ok: true, ranges });
   } catch (err) {

@@ -48,6 +48,7 @@ export type SOPEvent = {
   checklistState?: Record<string, boolean>;
   posterUrl?: string;        // direct image URL (Drive thumbnail)
   posterViewUrl?: string;    // open-in-Drive URL
+  venue?: string;            // 'big' (BIG Hall, default) or '9th' (9th Floor)
 };
 
 export type PosterUpload = {
@@ -156,6 +157,7 @@ function normalizeEvent(e: SOPEvent): SOPEvent {
     pax: e.pax,
     posterUrl: e.posterUrl ? transformPosterUrl(String(e.posterUrl)) : "",
     posterViewUrl: e.posterViewUrl ? String(e.posterViewUrl) : "",
+    venue: String(e.venue || "big"),
   };
 }
 
@@ -410,4 +412,25 @@ export async function createReserved(
 
 export async function deleteReserved(id: string): Promise<void> {
   await callPost("deleteReserved", { id });
+}
+
+// ============ SETTINGS (admin-configurable, e.g. 9th Floor colour) ============
+
+export const DEFAULT_NINTH_COLOR = "#1e3a8a";
+
+export async function listSettings(): Promise<Record<string, string>> {
+  try {
+    const data = (await callGet("listSettings")) as {
+      settings: { key: string; value: string }[];
+    };
+    const out: Record<string, string> = {};
+    for (const s of data.settings || []) out[String(s.key)] = String(s.value ?? "");
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+export async function setSetting(key: string, value: string): Promise<void> {
+  await callPost("setSetting", { key, value });
 }
