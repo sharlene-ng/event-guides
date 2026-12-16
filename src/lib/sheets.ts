@@ -124,10 +124,15 @@ function notifyLater(
   event: SOPEvent,
   oldStatus?: string,
 ): void {
-  const run = () =>
-    callPost("notify", { kind, event, oldStatus }).catch((err) =>
-      console.error(`notify(${kind}) failed for ${event.id}:`, err),
-    );
+  const run = async () => {
+    try {
+      const settings = await dbListSettings().catch(() => ({} as Record<string, string>));
+      const ninthEmoji = settings.venue9thEmoji || DEFAULT_NINTH_EMOJI;
+      await callPost("notify", { kind, event, oldStatus, ninthEmoji });
+    } catch (err) {
+      console.error(`notify(${kind}) failed for ${event.id}:`, err);
+    }
+  };
   try {
     after(run);
   } catch {
@@ -500,6 +505,7 @@ export async function deleteReserved(id: string): Promise<void> {
 // ============ SETTINGS (admin-configurable, e.g. 9th Floor colour) ============
 
 export const DEFAULT_NINTH_COLOR = "#1e3a8a";
+export const DEFAULT_NINTH_EMOJI = "🔺";
 
 export async function listSettings(): Promise<Record<string, string>> {
   if (await isMigrated()) return dbListSettings();
@@ -671,4 +677,15 @@ export async function bulkTagEvents(opts: {
       department: e.requirements?.department || "",
       projectName: e.requirements?.projectName || "",
     }));
+}
+
+// Re-sync every confirmed/reserved 9th Floor booking's FD Calendar entry (e.g.
+// after the emoji changes). Runs in the background; returns how many queued.
+export async function resyncNinthFloorCalendar(): Promise<number> {
+  if (!(await isMigrated())) return 0;
+  const events = (await dbListEvents())
+    .map(normalizeEvent)
+    .filter((e) => e.venue === "9th" && (e.status === "approved" || e.status === "reserved"));
+  for (const e of events) notifyLater("meta", e);
+  return events.length;
 }

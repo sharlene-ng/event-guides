@@ -16,7 +16,13 @@ const SWATCHES: { name: string; hex: string }[] = [
   { name: "Red", hex: "#b91c1c" },
 ];
 
-export default function VenueClient({ initialColor }: { initialColor: string }) {
+export default function VenueClient({
+  initialColor,
+  initialEmoji,
+}: {
+  initialColor: string;
+  initialEmoji: string;
+}) {
   const [color, setColor] = useState(initialColor);
   const [saved, setSaved] = useState(initialColor);
   const [busy, setBusy] = useState(false);
@@ -154,6 +160,97 @@ export default function VenueClient({ initialColor }: { initialColor: string }) 
         )}
         {error && <span className="text-sm text-rose-600">{error}</span>}
       </div>
+
+      <EmojiSetting initial={initialEmoji} />
+    </div>
+  );
+}
+
+const EMOJI_CHOICES = ["🔺", "🔷", "🟣", "🟠", "⭐", "📍", "🏢", "9️⃣"];
+
+function EmojiSetting({ initial }: { initial: string }) {
+  const [emoji, setEmoji] = useState(initial);
+  const [saved, setSaved] = useState(initial);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const dirty = emoji.trim() !== saved;
+
+  async function save() {
+    const value = emoji.trim();
+    if (!value) return;
+    setBusy(true);
+    setError(null);
+    setMsg(null);
+    try {
+      const res = await fetch("/api/settings", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ key: "venue9thEmoji", value }),
+      });
+      const data = await res.json();
+      if (!data.ok) {
+        setError(data.error || "Could not save");
+      } else {
+        setSaved(value);
+        setMsg(
+          data.resynced
+            ? `✓ Saved — updating ${data.resynced} 9th Floor ${data.resynced === 1 ? "entry" : "entries"} on the FD Calendar.`
+            : "✓ Saved — new 9th Floor bookings will use it.",
+        );
+      }
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="bg-white border border-gray-200 rounded-xl p-5 mt-8">
+      <p className="text-xs font-semibold uppercase tracking-wide text-gray-500 mb-1">
+        Google Calendar emoji
+      </p>
+      <p className="text-sm text-gray-500 mb-4">
+        Confirmed 9th Floor bookings appear on the FD Calendar as{" "}
+        <span className="font-semibold text-gray-800">{emoji || "?"} Event name [9TH FLOOR]</span>.
+        BIG Hall bookings keep ✅.
+      </p>
+      <div className="flex flex-wrap gap-2 mb-3">
+        {EMOJI_CHOICES.map((e) => (
+          <button
+            key={e}
+            type="button"
+            onClick={() => setEmoji(e)}
+            aria-label={`Use ${e}`}
+            className={`w-10 h-10 rounded-lg text-xl border transition ${
+              emoji === e ? "border-gray-900 ring-2 ring-gray-900" : "border-gray-200 hover:border-gray-400"
+            }`}
+          >
+            {e}
+          </button>
+        ))}
+      </div>
+      <div className="flex flex-wrap items-center gap-3">
+        <label htmlFor="ninth-emoji" className="text-xs font-semibold text-gray-600">
+          Or paste any emoji
+        </label>
+        <input
+          id="ninth-emoji"
+          value={emoji}
+          onChange={(e) => setEmoji(e.target.value)}
+          className="w-20 px-2 py-1.5 border border-gray-200 rounded-md text-lg text-center focus:ring-2 focus:ring-blue-500 outline-none"
+        />
+        <button
+          onClick={save}
+          disabled={busy || !dirty || !emoji.trim()}
+          className="bg-blue-600 text-white text-sm font-semibold px-5 py-2 rounded-md hover:bg-blue-700 disabled:opacity-50"
+        >
+          {busy ? "Saving…" : dirty ? "Save emoji" : "Saved"}
+        </button>
+      </div>
+      {msg && <p className="text-sm text-emerald-700 mt-3">{msg}</p>}
+      {error && <p className="text-sm text-rose-600 mt-3">{error}</p>}
     </div>
   );
 }

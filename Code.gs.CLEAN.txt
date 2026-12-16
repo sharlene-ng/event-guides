@@ -2,7 +2,7 @@ const SECRET = 'bigHall_kL7m9xQp2vR8sNa3';
 const POSTER_FOLDER_ID = '1s2wvvpM2RP_BsZj2S9yz8_8mvvV8QVTm';
 const NOTIFY_EMAIL = 'sharlene@funnelduo.com';
 // Bump on every change so a deploy can be verified with ?action=version
-const SCRIPT_VERSION = '2026-12-16.3 (9th Floor 9️⃣ calendar emoji)';
+const SCRIPT_VERSION = '2026-12-16.4 (9th Floor emoji from site settings)';
 const SITE_URL = 'https://aimbighall.vercel.app';
 
 // Run this once from the editor to grant Drive permission
@@ -591,7 +591,7 @@ function _upsertCalendarEvent(event) {
   const venueTag = '[' + _venueName_(event).toUpperCase() + ']';
   const title = isReserved
     ? '🟡 [RESERVED] ' + event.name + ' ' + venueTag
-    : (event.venue === '9th' ? '9️⃣ ' : '✅ ') + event.name + ' ' + venueTag;
+    : (event.venue === '9th' ? (event.calendarEmoji || '🔺') + ' ' : '✅ ') + event.name + ' ' + venueTag;
 
   const start = _mkDateTime(event.date, event.startTime || '09:00');
   const end = _mkDateTime(event.endDate || event.date, event.endTime || '18:00');
@@ -692,6 +692,8 @@ function notify(body) {
   const kind = body && body.kind;
   const event = body && body.event;
   if (!event || !event.id) throw new Error('event required');
+  // The site sends the admin-chosen 9th Floor emoji with each notify.
+  if (body.ninthEmoji) event.calendarEmoji = String(body.ninthEmoji);
 
   if (kind === 'created') {
     try { sendNewBookingEmail(event, event.id); } catch (e) { Logger.log('New booking email failed: ' + e); }

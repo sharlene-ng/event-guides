@@ -1,6 +1,6 @@
 import { revalidatePath } from "next/cache";
 import { NextRequest, NextResponse } from "next/server";
-import { listSettings, setSetting } from "@/lib/sheets";
+import { listSettings, setSetting, resyncNinthFloorCalendar } from "@/lib/sheets";
 import { isAdminAuthed } from "@/lib/admin";
 
 export async function GET() {
@@ -25,7 +25,9 @@ export async function POST(req: NextRequest) {
     }
     await setSetting(key, value);
     revalidatePath("/");
-    return NextResponse.json({ ok: true });
+    // New 9th Floor emoji → rename the existing FD Calendar entries too.
+    const resynced = key === "venue9thEmoji" ? await resyncNinthFloorCalendar() : 0;
+    return NextResponse.json({ ok: true, resynced });
   } catch (err) {
     return NextResponse.json({ ok: false, error: String(err) }, { status: 500 });
   }
