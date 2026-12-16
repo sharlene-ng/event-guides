@@ -1,6 +1,8 @@
 const SECRET = 'bigHall_kL7m9xQp2vR8sNa3';
 const POSTER_FOLDER_ID = '1s2wvvpM2RP_BsZj2S9yz8_8mvvV8QVTm';
 const NOTIFY_EMAIL = 'sharlene@funnelduo.com';
+// Bump on every change so a deploy can be verified with ?action=version
+const SCRIPT_VERSION = '2026-12-16.3 (9th Floor 9️⃣ calendar emoji)';
 const SITE_URL = 'https://aimbighall.vercel.app';
 
 // Run this once from the editor to grant Drive permission
@@ -51,6 +53,7 @@ function handle(e) {
       case 'createReserved': return json({ ok: true, reserved: createReserved(body) });
       case 'deleteReserved': deleteReserved(body); return json({ ok: true });
       case 'notify':         return json({ ok: true, result: notify(body) });
+      case 'version':        return json({ ok: true, version: SCRIPT_VERSION });
       default: return json({ ok: false, error: 'unknown action: ' + action });
     }
   } catch (err) { return json({ ok: false, error: String(err) }); }
