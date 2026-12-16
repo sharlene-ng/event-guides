@@ -588,7 +588,7 @@ function _upsertCalendarEvent(event) {
   const venueTag = '[' + _venueName_(event).toUpperCase() + ']';
   const title = isReserved
     ? '🟡 [RESERVED] ' + event.name + ' ' + venueTag
-    : '✅ ' + event.name + ' ' + venueTag;
+    : (event.venue === '9th' ? '9️⃣ ' : '✅ ') + event.name + ' ' + venueTag;
 
   const start = _mkDateTime(event.date, event.startTime || '09:00');
   const end = _mkDateTime(event.endDate || event.date, event.endTime || '18:00');
