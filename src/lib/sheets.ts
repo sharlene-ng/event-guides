@@ -546,17 +546,23 @@ export async function migrateSheetsToTurso(): Promise<Record<string, number>> {
   if (await isMigrated()) throw new Error("Already migrated — refusing to overwrite Turso data.");
 
   const fresh = { revalidate: 0 };
-  const evData = (await callGet("list", {}, fresh)) as { events: SOPEvent[] };
-  const holData = (await callGet("listHolidays", {}, fresh)) as { holidays: Holiday[] };
-  const shData = (await callGet("listSchoolHolidays", {}, fresh)) as {
+  const t0 = Date.now();
+  // Read every tab at once — each Apps Script call takes 2–5s on its own.
+  const [evRaw, holRaw, shRaw0, resRaw0, setRaw] = await Promise.all([
+    callGet("list", {}, fresh),
+    callGet("listHolidays", {}, fresh),
+    callGet("listSchoolHolidays", {}, fresh),
+    callGet("listReserved", {}, fresh),
+    callGet("listSettings", {}, fresh),
+  ]);
+  console.log(`migrate: read Google Sheets in ${Date.now() - t0}ms`);
+  const evData = evRaw as { events: SOPEvent[] };
+  const holData = holRaw as { holidays: Holiday[] };
+  const shData = shRaw0 as {
     schoolHolidays: SchoolHoliday[] | { schoolHolidays: SchoolHoliday[] };
   };
-  const resData = (await callGet("listReserved", {}, fresh)) as {
-    reserved: Reserved[] | { reserved: Reserved[] };
-  };
-  const setData = (await callGet("listSettings", {}, fresh)) as {
-    settings: { key: string; value: string }[];
-  };
+  const resData = resRaw0 as { reserved: Reserved[] | { reserved: Reserved[] } };
+  const setData = setRaw as { settings: { key: string; value: string }[] };
 
   const events: SOPEvent[] = (evData.events || [])
     .filter((e) => e && e.id)
@@ -605,7 +611,9 @@ export async function migrateSheetsToTurso(): Promise<Record<string, number>> {
   const settings: Record<string, string> = {};
   for (const x of setData.settings || []) settings[String(x.key)] = String(x.value ?? "");
 
+  const t1 = Date.now();
   await dbImportAll({ events, holidays, schoolHolidays, reserved, settings });
+  console.log(`migrate: wrote to Turso in ${Date.now() - t1}ms`);
 
   const counts = await dbCounts();
   const expected: Record<string, number> = {

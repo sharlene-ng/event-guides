@@ -23,11 +23,23 @@ export default function DatabaseClient({ initial }: { initial: MigrationStatus }
     setError(null);
     try {
       const res = await fetch("/api/admin/migrate", { method: "POST" });
-      const data = await res.json();
+      const text = await res.text();
+      let data: { ok?: boolean; error?: string; counts?: Record<string, number> };
+      try {
+        data = JSON.parse(text);
+      } catch {
+        data = {
+          ok: false,
+          error:
+            res.status === 504 || /timed out|timeout/i.test(text)
+              ? "The server ran out of time. Nothing was switched — the app is still on Google Sheets. Try again, or tell Claude."
+              : `Server error (${res.status}). Nothing was switched — the app is still on Google Sheets.`,
+        };
+      }
       if (!data.ok) {
         setError(data.error || "Move failed");
       } else {
-        setStatus({ connected: true, migrated: true, turso: data.counts });
+        setStatus({ connected: true, migrated: true, turso: data.counts ?? null });
       }
     } catch (e) {
       setError(String(e));

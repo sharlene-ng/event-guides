@@ -25,7 +25,10 @@ function db(): Client {
   if (!client) {
     const url = process.env.TURSO_DATABASE_URL;
     if (!url) throw new Error("Turso not configured (TURSO_DATABASE_URL)");
-    client = createClient({ url, authToken: process.env.TURSO_AUTH_TOKEN });
+    // libsql:// defaults to a WebSocket connection, which can stall inside
+    // short-lived serverless functions. Plain HTTPS is stateless and reliable.
+    const httpUrl = url.replace(/^libsql:\/\//, "https://");
+    client = createClient({ url: httpUrl, authToken: process.env.TURSO_AUTH_TOKEN });
   }
   return client;
 }
@@ -337,7 +340,13 @@ export async function dbImportAll(data: ImportData): Promise<void> {
       args: [k, v],
     })),
   ];
-  await db().batch(stmts, "write");
+  // Small batches keep each request quick; INSERT OR REPLACE makes a retry safe.
+  const CHUNK = 25;
+  for (let i = 0; i < stmts.length; i += CHUNK) {
+    const t = Date.now();
+    await db().batch(stmts.slice(i, i + CHUNK), "write");
+    console.log(`migrate: wrote rows ${i + 1}-${Math.min(i + CHUNK, stmts.length)} of ${stmts.length} in ${Date.now() - t}ms`);
+  }
 }
 
 export async function dbSetMigrated(): Promise<void> {
