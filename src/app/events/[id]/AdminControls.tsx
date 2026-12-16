@@ -225,7 +225,7 @@ export default function AdminControls({ event }: { event: SOPEvent }) {
             options={[
               { value: "theater", label: "Theater" },
               { value: "classroom", label: "Classroom" },
-              { value: "banquet", label: "Fishbone" },
+              { value: "banquet", label: "Cluster" },
             ]}
           />
         </div>

@@ -90,7 +90,7 @@ const layouts = [
   },
   {
     value: "banquet",
-    label: "Fishbone",
+    label: "Cluster",
     desc: "Angled tables pointing toward the stage. Great for dinners.",
     diagram: (
       <svg viewBox="0 0 100 70" className="w-full h-full">

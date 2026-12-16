@@ -14,7 +14,7 @@ import EditableDetail from "./EditableDetail";
 const layoutLabel: Record<string, string> = {
   theater: "Theater seats",
   classroom: "Classroom",
-  banquet: "Fishbone style",
+  banquet: "Cluster style",
 };
 
 const projectTypeLabel: Record<string, string> = {
@@ -176,7 +176,7 @@ export default async function EventDetailPage({
           options={[
             { value: "theater", label: "Theater seats" },
             { value: "classroom", label: "Classroom" },
-            { value: "banquet", label: "Fishbone style" },
+            { value: "banquet", label: "Cluster style" },
           ]}
           rawValue={String(event.layout)}
           displayValue={

@@ -27,7 +27,7 @@ const statusLabel: Record<string, string> = {
 const layoutLabel: Record<string, string> = {
   theater: "Theater",
   classroom: "Classroom",
-  banquet: "Fishbone",
+  banquet: "Cluster",
 };
 
 function parseLocalDate(s: string): Date {
@@ -549,7 +549,7 @@ function EditForm({
               >
                 <option value="theater">Theater</option>
                 <option value="classroom">Classroom</option>
-                <option value="banquet">Fishbone</option>
+                <option value="banquet">Cluster</option>
               </select>
             </Field>
             <Field label="Venue">

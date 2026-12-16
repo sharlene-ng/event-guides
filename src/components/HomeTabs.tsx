@@ -8,7 +8,7 @@ import CalendarView from "@/components/CalendarView";
 const layoutLabel: Record<string, string> = {
   theater: "Theater",
   classroom: "Classroom",
-  banquet: "Fishbone",
+  banquet: "Cluster",
 };
 
 function parseLocalDate(dateStr: string): Date {
