@@ -205,7 +205,7 @@ function sendStatusEmail(event, status) {
   let intro;
   if (status === 'approved') {
     subject = '✅ [BIG Hall] Booking confirmed — ' + event.name;
-    intro = 'Good news — your booking is confirmed. See you at the BIG Hall!';
+    intro = 'Good news — your booking is confirmed. See you at the ' + _venueName_(event) + '!';
   } else if (status === 'reserved') {
     subject = '🟡 [BIG Hall] Booking tentatively reserved — ' + event.name;
     intro = 'Your booking has been tentatively reserved. Final confirmation pending.';
@@ -226,6 +226,7 @@ function sendStatusEmail(event, status) {
     '',
     '— Event details —',
     'Name:   ' + event.name,
+    'Venue:  ' + _venueName_(event),
     'Date:   ' + dateRange,
     'Time:   ' + (event.startTime || 'TBC') + '  –  ' + (event.endTime || 'TBC'),
     'Pax:    ' + (event.pax || 'TBC'),
@@ -540,6 +541,11 @@ function deleteSchoolHoliday(payload) {
 
 const CALENDAR_ID = 'c_33da5e646839538742b8d501bd6d8389f6ee644359327bd80f2b859039428fe6@group.calendar.google.com';
 
+// 'big' (default) → BIG Hall, '9th' → 9th Floor
+function _venueName_(event) {
+  return event && event.venue === '9th' ? '9th Floor' : 'BIG Hall';
+}
+
 function _bigHallCalendar_() {
   try {
     return CalendarApp.getCalendarById(CALENDAR_ID);
@@ -579,15 +585,17 @@ function _upsertCalendarEvent(event) {
   if (!cal || !event) return;
 
   const isReserved = event.status === 'reserved';
+  const venueTag = '[' + _venueName_(event).toUpperCase() + ']';
   const title = isReserved
-    ? '🟡 [RESERVED] ' + event.name + ' [BIG HALL]'
-    : '✅ ' + event.name + ' [BIG HALL]';
+    ? '🟡 [RESERVED] ' + event.name + ' ' + venueTag
+    : '✅ ' + event.name + ' ' + venueTag;
 
   const start = _mkDateTime(event.date, event.startTime || '09:00');
   const end = _mkDateTime(event.endDate || event.date, event.endTime || '18:00');
 
   const desc = [
     'Status: ' + event.status,
+    'Venue: ' + _venueName_(event),
     'Owner: ' + (event.organizer || ''),
     'Contact: ' + (event.organizerContact || ''),
     'Pax: ' + (event.pax || ''),
