@@ -9,6 +9,17 @@ import TimeSelect from "@/components/TimeSelect";
 
 const MAX_VEHICLES = 2;
 
+// Preset Project PIC names — shown as pick-list suggestions on the booking form
+// so the team doesn't retype them. Typing a new name still works.
+const DEFAULT_PICS = [
+  "Nick Lo",
+  "Kherwei Lim",
+  "Agnes Teoh",
+  "Angellie Cho",
+  "Carson Chin",
+  "Yaya Chen",
+];
+
 type Vehicle = { plate: string; model: string; color: string };
 type BookedRange = { start: string; end: string; name: string; venue?: string };
 
@@ -148,12 +159,10 @@ function BookingPageInner() {
   // Booked dates from API
   const [bookedRanges, setBookedRanges] = useState<BookedRange[]>([]);
 
-  // Selected venue — BIG Hall (default) or 9th Floor. Availability is per-venue.
-  const [venue, setVenue] = useState<"big" | "9th">("big");
-  function pickVenue(v: "big" | "9th") {
-    if (v !== venue) setRange(undefined);
-    setVenue(v);
-  }
+  // Public bookings are always BIG Hall. Admins reassign a booking to the
+  // 9th Floor from the Approvals → Edit screen. Availability greys out BIG Hall
+  // bookings only, so a 9th Floor booking never blocks the public form.
+  const venue = "big";
 
   // Parking state
   const [parkingRequested, setParkingRequested] = useState(false);
@@ -234,7 +243,6 @@ function BookingPageInner() {
           sourceName: ev.name || "this event",
         };
         setPrefill(prefillData);
-        if (ev.venue === "9th") setVenue("9th");
         setParkingRequested(prefillData.parking);
         if (sourceVehicles.length > 0) setVehicles(sourceVehicles);
         setLoadingPrefill(false);
@@ -481,41 +489,6 @@ function BookingPageInner() {
             </div>
           </Card>
 
-          {/* Venue */}
-          <Card label="Venue">
-            <div className="grid grid-cols-2 gap-3">
-              <button
-                type="button"
-                onClick={() => pickVenue("big")}
-                aria-pressed={venue === "big"}
-                className={`text-left border rounded-lg p-3.5 transition-colors ${
-                  venue === "big"
-                    ? "border-blue-500 bg-blue-50 ring-2 ring-blue-200"
-                    : "border-gray-200 hover:border-blue-300"
-                }`}
-              >
-                <p className="font-semibold text-sm text-gray-900">🏛️ BIG Hall</p>
-                <p className="text-xs text-gray-500 mt-0.5">Up to 100 pax · default</p>
-              </button>
-              <button
-                type="button"
-                onClick={() => pickVenue("9th")}
-                aria-pressed={venue === "9th"}
-                className={`text-left border rounded-lg p-3.5 transition-colors ${
-                  venue === "9th"
-                    ? "border-blue-500 bg-blue-50 ring-2 ring-blue-200"
-                    : "border-gray-200 hover:border-blue-300"
-                }`}
-              >
-                <p className="font-semibold text-sm text-gray-900">🏢 9th Floor</p>
-                <p className="text-xs text-gray-500 mt-0.5">Up to 100 pax</p>
-              </button>
-            </div>
-            <p className="text-xs text-gray-400">
-              Greyed-out dates below are already booked for the selected venue.
-            </p>
-          </Card>
-
           {/* Date & time */}
           <Card label="Date & Time">
             <p className="text-sm text-gray-500 -mt-2">
@@ -589,9 +562,15 @@ function BookingPageInner() {
             <Field
               label="Name"
               name="eventOwner"
-              placeholder="Person responsible for this event"
+              list="picNames"
+              placeholder="Pick a name or type a new one"
               defaultValue={prefill?.organizer || ""}
             />
+            <datalist id="picNames">
+              {DEFAULT_PICS.map((n) => (
+                <option key={n} value={n} />
+              ))}
+            </datalist>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <Field
                 label="Phone"
