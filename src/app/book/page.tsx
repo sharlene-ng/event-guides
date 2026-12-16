@@ -9,16 +9,18 @@ import TimeSelect from "@/components/TimeSelect";
 
 const MAX_VEHICLES = 2;
 
-// Preset Project PIC names — shown as pick-list suggestions on the booking form
-// so the team doesn't retype them. Typing a new name still works.
-const DEFAULT_PICS = [
-  "Nick Lo",
-  "Kherwei Lim",
-  "Agnes Teoh",
-  "Angellie Cho",
-  "Carson Chin",
-  "Yaya Chen",
-];
+// Preset Project PICs — shown as pick-list suggestions on the booking form.
+// Selecting a name auto-fills that person's phone + email. Typing a new name
+// (not in this list) still works, and the contact fields stay editable.
+const PIC_DIRECTORY: Record<string, { phone: string; email: string }> = {
+  "Nick Lo": { phone: "60109000448", email: "nick@funnelduo.com" },
+  "Kherwei Lim": { phone: "60124182768", email: "kherwei@funnelduo.com" },
+  "Agnes Teoh": { phone: "60184090953", email: "agnes@funnelduo.com" },
+  "Angellie Cho": { phone: "60192681795", email: "angellie@funnelduo.com" },
+  "Carson Chin": { phone: "60167612890", email: "carson@funnelduo.com" },
+  "Yaya Chen": { phone: "60183904030", email: "qinya@funnelduo.com" },
+};
+const DEFAULT_PICS = Object.keys(PIC_DIRECTORY);
 
 type Vehicle = { plate: string; model: string; color: string };
 type BookedRange = { start: string; end: string; name: string; venue?: string };
@@ -565,6 +567,16 @@ function BookingPageInner() {
               list="picNames"
               placeholder="Pick a name or type a new one"
               defaultValue={prefill?.organizer || ""}
+              onChange={(e) => {
+                const picked = PIC_DIRECTORY[e.target.value.trim()];
+                if (!picked) return;
+                const form = e.target.form;
+                if (!form) return;
+                const phone = form.elements.namedItem("ownerPhone") as HTMLInputElement | null;
+                const email = form.elements.namedItem("ownerEmail") as HTMLInputElement | null;
+                if (phone) phone.value = picked.phone;
+                if (email) email.value = picked.email;
+              }}
             />
             <datalist id="picNames">
               {DEFAULT_PICS.map((n) => (
