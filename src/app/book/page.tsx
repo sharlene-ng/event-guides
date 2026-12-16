@@ -161,10 +161,17 @@ function BookingPageInner() {
   // Booked dates from API
   const [bookedRanges, setBookedRanges] = useState<BookedRange[]>([]);
 
-  // Public bookings are always BIG Hall. Admins reassign a booking to the
-  // 9th Floor from the Approvals → Edit screen. Availability greys out BIG Hall
-  // bookings only, so a 9th Floor booking never blocks the public form.
-  const venue = "big";
+  // Venue — BIG Hall by default. The picker below only renders for a logged-in
+  // admin; public/external bookers always submit BIG Hall. Availability is
+  // per-venue, so a 9th Floor booking never blocks the BIG Hall form.
+  const [venue, setVenue] = useState<"big" | "9th">("big");
+  function pickVenue(v: "big" | "9th") {
+    if (v !== venue) setRange(undefined);
+    setVenue(v);
+  }
+
+  // Whether the current session is an admin (admins get the venue picker).
+  const [isAdmin, setIsAdmin] = useState(false);
 
   // Parking state
   const [parkingRequested, setParkingRequested] = useState(false);
@@ -203,6 +210,13 @@ function BookingPageInner() {
       .then((d) => {
         if (d.ok && Array.isArray(d.ranges)) setBookedRanges(d.ranges);
       })
+      .catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    fetch("/api/me")
+      .then((r) => r.json())
+      .then((d) => setIsAdmin(!!d.admin))
       .catch(() => {});
   }, []);
 
@@ -490,6 +504,43 @@ function BookingPageInner() {
               </p>
             </div>
           </Card>
+
+          {/* Venue — admins only; public/external bookers always get BIG Hall */}
+          {isAdmin && (
+            <Card label="Venue">
+              <div className="grid grid-cols-2 gap-3">
+                <button
+                  type="button"
+                  onClick={() => pickVenue("big")}
+                  aria-pressed={venue === "big"}
+                  className={`text-left border rounded-lg p-3.5 transition-colors ${
+                    venue === "big"
+                      ? "border-blue-500 bg-blue-50 ring-2 ring-blue-200"
+                      : "border-gray-200 hover:border-blue-300"
+                  }`}
+                >
+                  <p className="font-semibold text-sm text-gray-900">🏛️ BIG Hall</p>
+                  <p className="text-xs text-gray-500 mt-0.5">Up to 100 pax · default</p>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => pickVenue("9th")}
+                  aria-pressed={venue === "9th"}
+                  className={`text-left border rounded-lg p-3.5 transition-colors ${
+                    venue === "9th"
+                      ? "border-blue-500 bg-blue-50 ring-2 ring-blue-200"
+                      : "border-gray-200 hover:border-blue-300"
+                  }`}
+                >
+                  <p className="font-semibold text-sm text-gray-900">🏢 9th Floor</p>
+                  <p className="text-xs text-gray-500 mt-0.5">Up to 100 pax</p>
+                </button>
+              </div>
+              <p className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-md px-3 py-1.5">
+                🔐 Admin only — hidden from public bookers, who always book BIG Hall.
+              </p>
+            </Card>
+          )}
 
           {/* Date & time */}
           <Card label="Date & Time">
