@@ -28,6 +28,157 @@ export default function OptionsClient({ initial }: { initial: DropdownOptions })
         <ListEditor title="Departments" listKey="departments" initial={initial.departments} />
         <ListEditor title="Project Names" listKey="projects" initial={initial.projects} />
       </div>
+
+      <BulkTagger options={initial} />
+    </div>
+  );
+}
+
+type Match = { id: string; name: string; date: string; department: string; projectName: string };
+
+function BulkTagger({ options }: { options: DropdownOptions }) {
+  const [match, setMatch] = useState("");
+  const [department, setDepartment] = useState("");
+  const [projectName, setProjectName] = useState("");
+  const [matches, setMatches] = useState<Match[] | null>(null);
+  const [applied, setApplied] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function run(apply: boolean) {
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/admin/bulk-tag", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ match, department, projectName, apply }),
+      });
+      const data = await res.json();
+      if (!data.ok) {
+        setError(data.error || "Something went wrong");
+      } else {
+        setMatches(data.matches);
+        setApplied(apply);
+      }
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const sel =
+    "w-full px-3 py-2 border border-gray-200 rounded-md text-sm bg-white focus:ring-2 focus:ring-blue-500 outline-none";
+
+  return (
+    <div className="bg-white border border-gray-200 rounded-xl p-5 mt-5">
+      <p className="text-xs font-semibold uppercase tracking-wide text-gray-500 mb-1">
+        Tag existing bookings
+      </p>
+      <p className="text-sm text-gray-500 mb-4">
+        Set the Department and Project Name on every booking whose event name contains some text.
+        Preview first, then apply.
+      </p>
+
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-3">
+        <div>
+          <label htmlFor="bulk-match" className="block text-xs font-semibold text-gray-700 mb-1">
+            Event name contains
+          </label>
+          <input
+            id="bulk-match"
+            value={match}
+            onChange={(e) => {
+              setMatch(e.target.value);
+              setMatches(null);
+              setApplied(false);
+            }}
+            placeholder="e.g. vibe coding workshop"
+            className={sel}
+          />
+        </div>
+        <div>
+          <label htmlFor="bulk-dept" className="block text-xs font-semibold text-gray-700 mb-1">
+            Set Department
+          </label>
+          <select id="bulk-dept" value={department} onChange={(e) => setDepartment(e.target.value)} className={sel}>
+            <option value="">— leave as is —</option>
+            {options.departments.map((d) => (
+              <option key={d} value={d}>{d}</option>
+            ))}
+          </select>
+        </div>
+        <div>
+          <label htmlFor="bulk-project" className="block text-xs font-semibold text-gray-700 mb-1">
+            Set Project Name
+          </label>
+          <select id="bulk-project" value={projectName} onChange={(e) => setProjectName(e.target.value)} className={sel}>
+            <option value="">— leave as is —</option>
+            {options.projects.map((p) => (
+              <option key={p} value={p}>{p}</option>
+            ))}
+          </select>
+        </div>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-3">
+        <button
+          type="button"
+          onClick={() => run(false)}
+          disabled={busy || !match.trim()}
+          className="text-sm font-semibold px-4 py-2 rounded-md border border-gray-300 text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+        >
+          {busy && !matches ? "Checking…" : "Preview matches"}
+        </button>
+        {matches && matches.length > 0 && !applied && (
+          <button
+            type="button"
+            onClick={() => run(true)}
+            disabled={busy || (!department && !projectName)}
+            className="bg-blue-600 text-white text-sm font-semibold px-4 py-2 rounded-md hover:bg-blue-700 disabled:opacity-50"
+          >
+            {busy ? "Applying…" : `Apply to ${matches.length} booking${matches.length === 1 ? "" : "s"}`}
+          </button>
+        )}
+        {error && <span className="text-sm text-rose-600">{error}</span>}
+      </div>
+
+      {matches && (
+        <div className="mt-4">
+          {applied && (
+            <p className="text-sm text-emerald-700 font-medium mb-2">
+              ✓ Updated {matches.length} booking{matches.length === 1 ? "" : "s"}.
+            </p>
+          )}
+          {matches.length === 0 ? (
+            <p className="text-sm text-gray-500">No bookings match &ldquo;{match}&rdquo;.</p>
+          ) : (
+            <div className="overflow-x-auto border border-gray-100 rounded-lg">
+              <table className="w-full text-sm">
+                <thead className="bg-gray-50 text-[10px] uppercase tracking-wide text-gray-500">
+                  <tr>
+                    <th className="text-left px-3 py-2">Date</th>
+                    <th className="text-left px-3 py-2">Event</th>
+                    <th className="text-left px-3 py-2">Department</th>
+                    <th className="text-left px-3 py-2">Project</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-gray-100">
+                  {matches.map((m) => (
+                    <tr key={m.id}>
+                      <td className="px-3 py-1.5 text-gray-500 tabular-nums whitespace-nowrap">{m.date}</td>
+                      <td className="px-3 py-1.5 text-gray-800">{m.name}</td>
+                      <td className="px-3 py-1.5 text-gray-600">{m.department || "—"}</td>
+                      <td className="px-3 py-1.5 text-gray-600">{m.projectName || "—"}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }

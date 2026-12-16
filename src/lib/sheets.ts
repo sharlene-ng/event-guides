@@ -631,3 +631,44 @@ export async function migrateSheetsToTurso(): Promise<Record<string, number>> {
   await dbSetMigrated();
   return counts;
 }
+
+// ============ BULK TAG (Department / Project Name on existing bookings) ============
+
+export type BulkTagMatch = { id: string; name: string; date: string; department: string; projectName: string };
+
+function bulkMatches(events: SOPEvent[], match: string): SOPEvent[] {
+  const m = match.trim().toLowerCase();
+  if (!m) return [];
+  return events.filter((e) => String(e.name || "").toLowerCase().includes(m));
+}
+
+// Preview (apply = false) or set Department / Project Name on every booking whose
+// name contains `match`. Empty department/projectName leave that field unchanged.
+// Writes directly (no notify): tags don't affect emails or the FD Calendar.
+export async function bulkTagEvents(opts: {
+  match: string;
+  department?: string;
+  projectName?: string;
+  apply: boolean;
+}): Promise<BulkTagMatch[]> {
+  if (!(await isMigrated())) throw new Error("Bulk tagging needs the Turso database.");
+  const hits = bulkMatches((await dbListEvents()).map(normalizeEvent), opts.match);
+  if (opts.apply) {
+    for (const e of hits) {
+      const requirements = { ...(e.requirements || {}) };
+      if (opts.department) requirements.department = opts.department;
+      if (opts.projectName) requirements.projectName = opts.projectName;
+      await dbUpdateEvent(e.id, { requirements });
+      e.requirements = requirements;
+    }
+  }
+  return hits
+    .sort((a, b) => String(a.date).localeCompare(String(b.date)))
+    .map((e) => ({
+      id: e.id,
+      name: e.name,
+      date: String(e.date),
+      department: e.requirements?.department || "",
+      projectName: e.requirements?.projectName || "",
+    }));
+}
