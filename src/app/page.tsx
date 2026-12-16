@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { listEvents, listHolidays, listSchoolHolidays, listReserved, listSettings, DEFAULT_NINTH_COLOR, type Holiday, type SchoolHoliday, type Reserved, type SOPEvent } from "@/lib/sheets";
 import HomeTabs from "@/components/HomeTabs";
+import { optionsFromSettings, type DropdownOptions } from "@/lib/options";
 import ShareLinkButton from "@/components/ShareLinkButton";
 import BookingRules from "@/components/BookingRules";
 
@@ -12,6 +13,7 @@ export default async function V2Home() {
   let schoolHolidays: SchoolHoliday[] = [];
   let reserved: Reserved[] = [];
   let ninthColor = DEFAULT_NINTH_COLOR;
+  let options: DropdownOptions = optionsFromSettings({});
   let backendError: string | null = null;
 
   try {
@@ -32,6 +34,7 @@ export default async function V2Home() {
     schoolHolidays = schoolHols;
     reserved = res;
     ninthColor = settings.venue9thColor || DEFAULT_NINTH_COLOR;
+    options = optionsFromSettings(settings);
   } catch (err) {
     backendError = String(err);
   }
@@ -116,7 +119,7 @@ export default async function V2Home() {
         </Link>
       </div>
 
-      <HomeTabs events={allVisible} holidays={holidays} schoolHolidays={schoolHolidays} reserved={reserved} ninthColor={ninthColor} />
+      <HomeTabs events={allVisible} holidays={holidays} schoolHolidays={schoolHolidays} reserved={reserved} ninthColor={ninthColor} options={options} />
     </div>
   );
 }

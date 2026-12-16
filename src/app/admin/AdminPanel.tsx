@@ -5,6 +5,14 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import type { SOPEvent } from "@/lib/sheets";
 import { EVENT_COLORS } from "@/lib/colors";
+import BookingFilters from "@/components/BookingFilters";
+import {
+  EMPTY_FILTER,
+  matchesFilter,
+  optionsFromSettings,
+  type BookingFilter,
+  type DropdownOptions,
+} from "@/lib/options";
 
 const statusBadge: Record<string, string> = {
   pending: "bg-amber-100 text-amber-800 border-amber-200",
@@ -60,15 +68,24 @@ type StatusFilter =
   | "cancelled"
   | "all";
 
-export default function AdminPanel({ initialEvents }: { initialEvents: SOPEvent[] }) {
+export default function AdminPanel({
+  initialEvents,
+  options = optionsFromSettings({}),
+}: {
+  initialEvents: SOPEvent[];
+  options?: DropdownOptions;
+}) {
   const router = useRouter();
   const [events, setEvents] = useState<SOPEvent[]>(initialEvents);
   const [filter, setFilter] = useState<StatusFilter>("pending");
   const [busy, setBusy] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [showPast, setShowPast] = useState(false);
+  const [scope, setScope] = useState<BookingFilter>(EMPTY_FILTER);
 
-  const filtered = filter === "all" ? events : events.filter((e) => e.status === filter);
+  // Department / Project filter narrows everything, including the tab counts.
+  const scoped = events.filter((e) => matchesFilter(e.requirements, scope));
+  const filtered = filter === "all" ? scoped : scoped.filter((e) => e.status === filter);
 
   // Split into upcoming and past based on event end date
   const todayIso = new Date().toISOString().slice(0, 10);
@@ -91,11 +108,11 @@ export default function AdminPanel({ initialEvents }: { initialEvents: SOPEvent[
     : [];
 
   const counts = {
-    pending: events.filter((e) => e.status === "pending").length,
-    approved: events.filter((e) => e.status === "approved").length,
-    reserved: events.filter((e) => e.status === "reserved").length,
-    rejected: events.filter((e) => e.status === "rejected").length,
-    cancelled: events.filter((e) => e.status === "cancelled").length,
+    pending: scoped.filter((e) => e.status === "pending").length,
+    approved: scoped.filter((e) => e.status === "approved").length,
+    reserved: scoped.filter((e) => e.status === "reserved").length,
+    rejected: scoped.filter((e) => e.status === "rejected").length,
+    cancelled: scoped.filter((e) => e.status === "cancelled").length,
   };
 
   async function changeStatus(
@@ -147,7 +164,7 @@ export default function AdminPanel({ initialEvents }: { initialEvents: SOPEvent[
 
   return (
     <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
-      <div className="flex items-start justify-between mb-8">
+      <div className="flex flex-wrap items-start justify-between gap-4 mb-8">
         <div>
           <span className="inline-flex items-center gap-1.5 bg-amber-50 text-amber-700 text-xs font-medium px-2.5 py-1 rounded-full mb-3">
             🔐 Admin
@@ -157,7 +174,7 @@ export default function AdminPanel({ initialEvents }: { initialEvents: SOPEvent[
             Review submissions, fill in admin-only fields, approve or reject.
           </p>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <Link
             href="/admin/holidays"
             className="text-xs font-semibold text-blue-600 hover:text-blue-700"
@@ -188,6 +205,12 @@ export default function AdminPanel({ initialEvents }: { initialEvents: SOPEvent[
           >
             Database →
           </Link>
+          <Link
+            href="/admin/options"
+            className="text-xs font-semibold text-purple-600 hover:text-purple-700"
+          >
+            Departments &amp; projects →
+          </Link>
           <button
             onClick={logout}
             className="text-xs text-gray-400 hover:text-gray-700"
@@ -195,6 +218,10 @@ export default function AdminPanel({ initialEvents }: { initialEvents: SOPEvent[
             Sign out
           </button>
         </div>
+      </div>
+
+      <div className="mb-4">
+        <BookingFilters options={options} value={scope} onChange={setScope} />
       </div>
 
       {/* Tabs */}
@@ -326,6 +353,16 @@ export default function AdminPanel({ initialEvents }: { initialEvents: SOPEvent[
                   {e.projectType}
                 </span>
               )}
+              {e.requirements?.department && (
+                <span className="text-[10px] uppercase tracking-wide bg-violet-50 text-violet-700 border border-violet-100 px-2 py-0.5 rounded">
+                  {e.requirements.department}
+                </span>
+              )}
+              {e.requirements?.projectName && (
+                <span className="text-[10px] tracking-wide bg-gray-100 text-gray-700 border border-gray-200 px-2 py-0.5 rounded">
+                  {e.requirements.projectName}
+                </span>
+              )}
               {e.venue === "9th" && (
                 <span className="text-[10px] uppercase tracking-wide bg-slate-800 text-white px-2 py-0.5 rounded">
                   9th Floor
@@ -379,6 +416,7 @@ export default function AdminPanel({ initialEvents }: { initialEvents: SOPEvent[
         {editingId === e.id ? (
           <EditForm
             event={e}
+            options={options}
             onSave={(fields) => saveMeta(e.id, fields)}
             onCancel={() => setEditingId(null)}
             busy={busy === e.id}
@@ -427,11 +465,13 @@ export default function AdminPanel({ initialEvents }: { initialEvents: SOPEvent[
 
 function EditForm({
   event,
+  options,
   onSave,
   onCancel,
   busy,
 }: {
   event: SOPEvent;
+  options: DropdownOptions;
   onSave: (fields: Record<string, unknown>) => void;
   onCancel: () => void;
   busy: boolean;
@@ -456,6 +496,9 @@ function EditForm({
 
   // Requirements + speaker + display
   const [reqs, setReqs] = useState({
+    ...(event.requirements || {}),
+    department: event.requirements?.department || "",
+    projectName: event.requirements?.projectName || "",
     catering: !!event.requirements?.catering,
     parking: !!event.requirements?.parking,
     lift: !!event.requirements?.lift,
@@ -566,6 +609,30 @@ function EditForm({
               >
                 <option value="big">BIG Hall</option>
                 <option value="9th">9th Floor</option>
+              </select>
+            </Field>
+            <Field label="Department">
+              <select
+                value={reqs.department}
+                onChange={(e) => setReqs({ ...reqs, department: e.target.value })}
+                className="w-full px-3 py-2 border border-gray-200 rounded-md text-sm bg-white focus:ring-2 focus:ring-blue-500 outline-none"
+              >
+                <option value="">— none —</option>
+                {withCurrent(options.departments, reqs.department).map((d) => (
+                  <option key={d} value={d}>{d}</option>
+                ))}
+              </select>
+            </Field>
+            <Field label="Project Name">
+              <select
+                value={reqs.projectName}
+                onChange={(e) => setReqs({ ...reqs, projectName: e.target.value })}
+                className="w-full px-3 py-2 border border-gray-200 rounded-md text-sm bg-white focus:ring-2 focus:ring-blue-500 outline-none"
+              >
+                <option value="">— none —</option>
+                {withCurrent(options.projects, reqs.projectName).map((p) => (
+                  <option key={p} value={p}>{p}</option>
+                ))}
               </select>
             </Field>
           </div>
@@ -817,4 +884,9 @@ function Toggle({
       <span className="text-gray-700 truncate">{label}</span>
     </label>
   );
+}
+
+// Keep a booking's saved value selectable even if it was removed from the list.
+function withCurrent(list: string[], current: string): string[] {
+  return current && !list.includes(current) ? [current, ...list] : list;
 }

@@ -52,7 +52,7 @@ export default async function EventDetailPage({
   const isAdmin = await isAdminAuthed();
 
   const eventColor =
-    (colorForEventName(event.name, event.requirements?.color) as EventColor) ||
+    (colorForEventName(`${event.name} ${event.requirements?.projectName || ""}`, event.requirements?.color) as EventColor) ||
     DEFAULT_COLOR;
   const headerGrad = headerGradients[eventColor] ?? headerGradients[DEFAULT_COLOR];
 

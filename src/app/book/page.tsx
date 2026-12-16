@@ -6,6 +6,7 @@ import { DayPicker, type DateRange } from "react-day-picker";
 import "react-day-picker/style.css";
 import LayoutPicker from "@/components/LayoutPicker";
 import TimeSelect from "@/components/TimeSelect";
+import { optionsFromSettings, type DropdownOptions } from "@/lib/options";
 
 const MAX_VEHICLES = 2;
 
@@ -41,6 +42,8 @@ type Prefill = {
   parking: boolean;
   vehicles: Vehicle[];
   sourceName: string;
+  department: string;
+  projectName: string;
 };
 
 function splitContact(s: string): { phone: string; email: string } {
@@ -173,6 +176,17 @@ function BookingPageInner() {
   // Whether the current session is an admin (admins get the venue picker).
   const [isAdmin, setIsAdmin] = useState(false);
 
+  // Admin-managed Department / Project Name lists (falls back to defaults).
+  const [options, setOptions] = useState<DropdownOptions>(optionsFromSettings({}));
+  useEffect(() => {
+    fetch("/api/settings")
+      .then((r) => r.json())
+      .then((d) => {
+        if (d.ok && d.settings) setOptions(optionsFromSettings(d.settings));
+      })
+      .catch(() => {});
+  }, []);
+
   // Parking state
   const [parkingRequested, setParkingRequested] = useState(false);
   const [vehicles, setVehicles] = useState<Vehicle[]>([
@@ -257,6 +271,8 @@ function BookingPageInner() {
           parking: !!req.parking,
           vehicles: sourceVehicles,
           sourceName: ev.name || "this event",
+          department: req.department || "",
+          projectName: req.projectName || "",
         };
         setPrefill(prefillData);
         setParkingRequested(prefillData.parking);
@@ -360,6 +376,8 @@ function BookingPageInner() {
       pic: ((fd.get("eventOwner") as string) || "").trim(),
       requirements: {
         notes: fd.get("notes") as string,
+        department: (fd.get("department") as string) || "",
+        projectName: (fd.get("projectName") as string) || "",
         speakerName: fd.get("speakerName") as string,
         speakerContact: fd.get("speakerContact") as string,
         layoutNotes: fd.get("layoutNotes") as string,
@@ -502,6 +520,20 @@ function BookingPageInner() {
               <p className="text-xs text-gray-400 mt-1">
                 BIG Hall capacity is 100 people.
               </p>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <SelectField
+                id="department"
+                label="Department"
+                options={options.departments}
+                defaultValue={prefill?.department || ""}
+              />
+              <SelectField
+                id="projectName"
+                label="Project Name"
+                options={options.projects}
+                defaultValue={prefill?.projectName || ""}
+              />
             </div>
           </Card>
 
@@ -847,6 +879,45 @@ function BookingPageInner() {
           </p>
         </form>
       </div>
+    </div>
+  );
+}
+
+function SelectField({
+  id,
+  label,
+  options,
+  defaultValue,
+}: {
+  id: string;
+  label: string;
+  options: string[];
+  defaultValue: string;
+}) {
+  // Keep a previously-saved value selectable even if it was removed from the list.
+  const list = defaultValue && !options.includes(defaultValue) ? [defaultValue, ...options] : options;
+  return (
+    <div>
+      <label
+        htmlFor={id}
+        className="block text-xs font-semibold uppercase tracking-wide text-gray-500 mb-1.5"
+      >
+        {label}
+      </label>
+      <select
+        id={id}
+        name={id}
+        defaultValue={defaultValue}
+        key={list.join("|")}
+        className="w-full px-3.5 py-2.5 border border-gray-200 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none text-gray-900 text-sm bg-gray-50 focus:bg-white"
+      >
+        <option value="">— Select —</option>
+        {list.map((o) => (
+          <option key={o} value={o}>
+            {o}
+          </option>
+        ))}
+      </select>
     </div>
   );
 }

@@ -374,7 +374,7 @@ export default function CalendarView({
                 const radiusLeft = b.startsBeforeWeek ? 0 : 4;
                 const radiusRight = b.endsAfterWeek ? 0 : 4;
                 const colorCls = getColorBar(
-                  colorForEventName(b.event.name, b.event.requirements?.color),
+                  colorForEventName(`${b.event.name} ${b.event.requirements?.projectName || ""}`, b.event.requirements?.color),
                 );
                 // Pull the text-* class out of colorCls so we can apply it
                 // to the (full-opacity) content layer, while the (faded)

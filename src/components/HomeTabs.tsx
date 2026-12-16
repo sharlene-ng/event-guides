@@ -4,6 +4,14 @@ import Link from "next/link";
 import { useState } from "react";
 import type { Holiday, SchoolHoliday, Reserved, SOPEvent } from "@/lib/sheets";
 import CalendarView from "@/components/CalendarView";
+import BookingFilters from "@/components/BookingFilters";
+import {
+  EMPTY_FILTER,
+  matchesFilter,
+  optionsFromSettings,
+  type BookingFilter,
+  type DropdownOptions,
+} from "@/lib/options";
 
 const layoutLabel: Record<string, string> = {
   theater: "Theater",
@@ -39,19 +47,23 @@ function monthLabel(key: string): string {
 type TabKey = "calendar" | "list";
 
 export default function HomeTabs({
-  events,
+  events: allEvents,
   holidays,
   schoolHolidays = [],
   reserved = [],
   ninthColor = "#1e3a8a",
+  options = optionsFromSettings({}),
 }: {
   events: SOPEvent[];
   holidays: Holiday[];
   schoolHolidays?: SchoolHoliday[];
   reserved?: Reserved[];
   ninthColor?: string;
+  options?: DropdownOptions;
 }) {
   const [tab, setTab] = useState<TabKey>("calendar");
+  const [filter, setFilter] = useState<BookingFilter>(EMPTY_FILTER);
+  const events = allEvents.filter((e) => matchesFilter(e.requirements, filter));
 
   const upcoming = events
     .filter((e) => isUpcoming(String(e.date)))
@@ -109,6 +121,8 @@ export default function HomeTabs({
             label={`List (${upcoming.length})`}
           />
         </div>
+
+        <BookingFilters options={options} value={filter} onChange={setFilter} />
 
         {happeningToday.length > 0 && (
           <div className="inline-flex items-center gap-2 bg-emerald-50 border border-emerald-200 rounded-lg px-3 py-1.5 text-sm min-w-0">

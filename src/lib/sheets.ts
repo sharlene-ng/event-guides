@@ -38,6 +38,8 @@ export type EventRequirements = {
   speakerContact?: string;
   layoutNotes?: string;
   color?: string;             // calendar bar color: 'blue', 'emerald', etc.
+  department?: string;        // from the admin-managed Department list
+  projectName?: string;       // from the admin-managed Project Name list
 };
 
 export type SOPEvent = {

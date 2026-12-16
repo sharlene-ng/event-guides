@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { isAdminAuthed } from "@/lib/admin";
-import { listEvents } from "@/lib/sheets";
+import { listEvents, listSettings } from "@/lib/sheets";
+import { optionsFromSettings } from "@/lib/options";
 import AdminPanel from "./AdminPanel";
 
 export const dynamic = "force-dynamic";
@@ -11,8 +12,9 @@ export default async function AdminPage() {
   }
 
   let events;
+  let settings: Record<string, string> = {};
   try {
-    events = await listEvents();
+    [events, settings] = await Promise.all([listEvents(), listSettings()]);
   } catch (err) {
     return (
       <div className="max-w-3xl mx-auto px-4 py-12">
@@ -26,5 +28,5 @@ export default async function AdminPage() {
     );
   }
 
-  return <AdminPanel initialEvents={events} />;
+  return <AdminPanel initialEvents={events} options={optionsFromSettings(settings)} />;
 }
