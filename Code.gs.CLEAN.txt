@@ -47,6 +47,10 @@ function handle(e) {
       case 'listSchoolHolidays':  return json({ ok: true, schoolHolidays: listSchoolHolidays() });
       case 'createSchoolHoliday': return json({ ok: true, schoolHoliday: createSchoolHoliday(body) });
       case 'deleteSchoolHoliday': deleteSchoolHoliday(body); return json({ ok: true });
+      case 'listReserved':   return json({ ok: true, reserved: listReserved() });
+      case 'createReserved': return json({ ok: true, reserved: createReserved(body) });
+      case 'deleteReserved': deleteReserved(body); return json({ ok: true });
+      case 'notify':         return json({ ok: true, result: notify(body) });
       default: return json({ ok: false, error: 'unknown action: ' + action });
     }
   } catch (err) { return json({ ok: false, error: String(err) }); }
@@ -560,6 +564,16 @@ function _findCalendarEventForBooking(event) {
   return null;
 }
 
+// Build a Date from "YYYY-MM-DD" + "H:MM"/"HH:MM" using numbers, so single-digit
+// hours like "6:00" don't produce an invalid ISO string.
+function _mkDateTime(dateStr, timeStr) {
+  var dp = String(dateStr).split('-');
+  var tp = String(timeStr || '09:00').split(':');
+  var h = parseInt(tp[0], 10); if (isNaN(h)) h = 9;
+  var m = parseInt(tp[1], 10); if (isNaN(m)) m = 0;
+  return new Date(parseInt(dp[0], 10), parseInt(dp[1], 10) - 1, parseInt(dp[2], 10), h, m, 0);
+}
+
 function _upsertCalendarEvent(event) {
   const cal = _bigHallCalendar_();
   if (!cal || !event) return;
@@ -569,10 +583,8 @@ function _upsertCalendarEvent(event) {
     ? '🟡 [RESERVED] ' + event.name + ' [BIG HALL]'
     : '✅ ' + event.name + ' [BIG HALL]';
 
-  const startStr = event.date + 'T' + (event.startTime || '09:00') + ':00';
-  const endStr = (event.endDate || event.date) + 'T' + (event.endTime || '18:00') + ':00';
-  const start = new Date(startStr);
-  const end = new Date(endStr);
+  const start = _mkDateTime(event.date, event.startTime || '09:00');
+  const end = _mkDateTime(event.endDate || event.date, event.endTime || '18:00');
 
   const desc = [
     'Status: ' + event.status,
@@ -598,4 +610,102 @@ function _upsertCalendarEvent(event) {
 function _removeCalendarEvent(event) {
   const existing = _findCalendarEventForBooking(event);
   if (existing) existing.deleteEvent();
+}
+
+// ============ RESERVED (admin-blocked date ranges) ============
+
+function _reservedSheet_() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let sh = ss.getSheetByName('Reserved');
+  if (!sh) {
+    sh = ss.insertSheet('Reserved');
+    sh.getRange(1, 1, 1, 5).setValues([['id', 'startDate', 'endDate', 'note', 'createdAt']]);
+  }
+  return sh;
+}
+
+function listReserved() {
+  const sh = _reservedSheet_();
+  const last = sh.getLastRow();
+  if (last < 2) return [];
+  const rows = sh.getRange(2, 1, last - 1, 5).getValues();
+  return rows
+    .filter(function (r) { return r[0]; })
+    .map(function (r) {
+      return {
+        id: String(r[0]),
+        startDate: r[1] instanceof Date
+          ? Utilities.formatDate(r[1], 'Asia/Kuala_Lumpur', 'yyyy-MM-dd')
+          : String(r[1] || ''),
+        endDate: r[2] instanceof Date
+          ? Utilities.formatDate(r[2], 'Asia/Kuala_Lumpur', 'yyyy-MM-dd')
+          : String(r[2] || ''),
+        note: String(r[3] || ''),
+      };
+    });
+}
+
+function createReserved(payload) {
+  if (!payload || !payload.startDate || !payload.endDate) {
+    throw new Error('Missing startDate or endDate');
+  }
+  const sh = _reservedSheet_();
+  const id = Utilities.getUuid().slice(0, 8);
+  const createdAt = new Date().toISOString();
+  sh.appendRow([id, payload.startDate, payload.endDate, payload.note || '', createdAt]);
+  return { id: id, startDate: payload.startDate, endDate: payload.endDate, note: payload.note || '' };
+}
+
+function deleteReserved(payload) {
+  if (!payload || !payload.id) throw new Error('Missing id');
+  const sh = _reservedSheet_();
+  const last = sh.getLastRow();
+  if (last < 2) return;
+  const ids = sh.getRange(2, 1, last - 1, 1).getValues();
+  for (let i = 0; i < ids.length; i++) {
+    if (String(ids[i][0]) === String(payload.id)) {
+      sh.deleteRow(i + 2);
+      return;
+    }
+  }
+  throw new Error('Not found');
+}
+
+// ============ NOTIFY (side effects for bookings stored outside the Sheet) ============
+// Called by the website after it saves a booking to its database. Sends the same
+// emails and does the same FD Calendar sync as before, without touching the Sheet.
+//   kind 'created' → new-booking email to admin
+//   kind 'status'  → status email to the PIC (if status changed) + calendar upsert/remove
+//   kind 'meta'    → re-sync the calendar entry for a confirmed/reserved booking
+function notify(body) {
+  const kind = body && body.kind;
+  const event = body && body.event;
+  if (!event || !event.id) throw new Error('event required');
+
+  if (kind === 'created') {
+    try { sendNewBookingEmail(event, event.id); } catch (e) { Logger.log('New booking email failed: ' + e); }
+    return 'created';
+  }
+
+  if (kind === 'status') {
+    const status = event.status;
+    const NOTIFY_STATUSES = ['approved', 'reserved', 'rejected', 'cancelled'];
+    if (NOTIFY_STATUSES.indexOf(status) !== -1 && body.oldStatus !== status) {
+      try { sendStatusEmail(event, status); } catch (e) { Logger.log('Status email failed: ' + e); }
+    }
+    try {
+      if (status === 'approved' || status === 'reserved') _upsertCalendarEvent(event);
+      else if (status === 'cancelled' || status === 'rejected') _removeCalendarEvent(event);
+    } catch (e) { Logger.log('Calendar sync failed: ' + e); }
+    return 'status';
+  }
+
+  if (kind === 'meta') {
+    try {
+      if (event.status === 'approved' || event.status === 'reserved') _upsertCalendarEvent(event);
+    } catch (e) { Logger.log('Calendar re-sync failed: ' + e); }
+    return 'meta';
+  }
+
+  throw new Error('unknown notify kind: ' + kind);
 }
