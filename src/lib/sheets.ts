@@ -1,4 +1,17 @@
-// Google Sheets backend client (via Apps Script web app)
+// Data layer. Bookings, holidays, reserved dates and settings live in Turso once
+// migrated (see db.ts); until then, and for contacts/pricing/hall info always,
+// data comes from Google Sheets via the Apps Script web app.
+
+import { after } from "next/server";
+import {
+  isMigrated,
+  dbListEvents, dbGetEvent, dbCreateEvent, dbUpdateEvent,
+  dbListHolidays, dbCreateHoliday, dbDeleteHoliday,
+  dbListSchoolHolidays, dbCreateSchoolHoliday, dbDeleteSchoolHoliday,
+  dbListReserved, dbCreateReserved, dbDeleteReserved,
+  dbListSettings, dbSetSetting,
+  dbCounts, dbImportAll, dbSetMigrated,
+} from "@/lib/db";
 
 export type EventStatus =
   | "pending"
@@ -101,6 +114,25 @@ async function callPost(action: string, body: unknown): Promise<unknown> {
   return data;
 }
 
+// Emails + FD Calendar sync still run in Apps Script. After a Turso write the
+// site hands the booking to the 'notify' action once the response is sent, so
+// the admin never waits on Google. Failures are logged, never lost silently.
+function notifyLater(
+  kind: "created" | "status" | "meta",
+  event: SOPEvent,
+  oldStatus?: string,
+): void {
+  const run = () =>
+    callPost("notify", { kind, event, oldStatus }).catch((err) =>
+      console.error(`notify(${kind}) failed for ${event.id}:`, err),
+    );
+  try {
+    after(run);
+  } catch {
+    void run(); // outside a request scope
+  }
+}
+
 // Sheets auto-converts strings that look like dates/times/numbers.
 // Normalize them back to the original format we expect.
 const TZ = "Asia/Kuala_Lumpur";
@@ -176,6 +208,7 @@ export async function uploadPoster(payload: PosterUpload): Promise<{
 }
 
 export async function listEvents(status?: EventStatus): Promise<SOPEvent[]> {
+  if (await isMigrated()) return (await dbListEvents(status)).map(normalizeEvent);
   const data = (await callGet("list", status ? { status } : {})) as {
     events: SOPEvent[];
   };
@@ -185,6 +218,10 @@ export async function listEvents(status?: EventStatus): Promise<SOPEvent[]> {
 export async function getEvent(id: string): Promise<SOPEvent | null> {
   // Cached for fast loads; edits purge it via revalidatePath(`/events/${id}`)
   // so a checklist tick / approval shows immediately on refresh.
+  if (await isMigrated()) {
+    const ev = await dbGetEvent(id);
+    return ev ? normalizeEvent(ev) : null;
+  }
   const data = (await callGet("get", { id })) as { event: SOPEvent | null };
   return data.event ? normalizeEvent(data.event) : null;
 }
@@ -192,6 +229,11 @@ export async function getEvent(id: string): Promise<SOPEvent | null> {
 export async function createEvent(
   payload: Omit<SOPEvent, "id" | "status" | "createdAt">,
 ): Promise<SOPEvent> {
+  if (await isMigrated()) {
+    const ev = normalizeEvent(await dbCreateEvent(payload));
+    notifyLater("created", ev);
+    return ev;
+  }
   const data = (await callPost("create", payload)) as { event: SOPEvent };
   return normalizeEvent(data.event);
 }
@@ -201,6 +243,18 @@ export async function updateEventStatus(
   status: EventStatus,
   approvedBy?: string,
 ): Promise<SOPEvent> {
+  if (await isMigrated()) {
+    const before = await dbGetEvent(id);
+    if (!before) throw new Error("Event not found");
+    const fields: Record<string, unknown> = { status };
+    if (status === "approved" || status === "reserved") {
+      fields.approvedAt = new Date().toISOString();
+      fields.approvedBy = approvedBy || "Sharlene";
+    }
+    const ev = normalizeEvent(await dbUpdateEvent(id, fields));
+    notifyLater("status", ev, before.status);
+    return ev;
+  }
   const data = (await callPost("updateStatus", { id, status, approvedBy })) as {
     event: SOPEvent;
   };
@@ -211,9 +265,27 @@ export async function saveChecklist(
   id: string,
   state: Record<string, boolean>,
 ): Promise<SOPEvent> {
+  if (await isMigrated()) {
+    return normalizeEvent(await dbUpdateEvent(id, { checklistState: state || {} }));
+  }
   const data = (await callPost("saveChecklist", { id, state })) as {
     event: SOPEvent;
   };
+  return normalizeEvent(data.event);
+}
+
+// Admin edits (any SOPEvent fields). Re-syncs the FD Calendar entry when the
+// booking is confirmed/reserved.
+export async function updateEventMeta(
+  id: string,
+  fields: Record<string, unknown>,
+): Promise<SOPEvent> {
+  if (await isMigrated()) {
+    const ev = normalizeEvent(await dbUpdateEvent(id, fields));
+    notifyLater("meta", ev);
+    return ev;
+  }
+  const data = (await callPost("updateMeta", { id, fields })) as { event: SOPEvent };
   return normalizeEvent(data.event);
 }
 
@@ -291,6 +363,7 @@ export type Holiday = {
 };
 
 export async function listHolidays(): Promise<Holiday[]> {
+  if (await isMigrated()) return dbListHolidays();
   try {
     const data = (await callGet("listHolidays")) as { holidays: Holiday[] };
     return (data.holidays || []).map((h) => ({
@@ -307,6 +380,7 @@ export async function listHolidays(): Promise<Holiday[]> {
 export async function createHoliday(
   payload: { date: string; name: string },
 ): Promise<Holiday> {
+  if (await isMigrated()) return dbCreateHoliday(payload);
   const data = (await callPost("createHoliday", payload)) as { holiday: Holiday };
   return {
     id: String(data.holiday.id || ""),
@@ -316,6 +390,7 @@ export async function createHoliday(
 }
 
 export async function deleteHoliday(id: string): Promise<void> {
+  if (await isMigrated()) return dbDeleteHoliday(id);
   await callPost("deleteHoliday", { id });
 }
 
@@ -326,6 +401,7 @@ export type SchoolHoliday = {
 };
 
 export async function listSchoolHolidays(): Promise<SchoolHoliday[]> {
+  if (await isMigrated()) return dbListSchoolHolidays();
   try {
     const data = (await callGet("listSchoolHolidays")) as {
       schoolHolidays: SchoolHoliday[] | { schoolHolidays: SchoolHoliday[] };
@@ -347,6 +423,7 @@ export async function listSchoolHolidays(): Promise<SchoolHoliday[]> {
 export async function createSchoolHoliday(
   payload: { startDate: string; endDate: string },
 ): Promise<SchoolHoliday> {
+  if (await isMigrated()) return dbCreateSchoolHoliday(payload);
   const data = (await callPost("createSchoolHoliday", payload)) as {
     schoolHoliday: SchoolHoliday | { schoolHoliday: SchoolHoliday };
   };
@@ -362,6 +439,7 @@ export async function createSchoolHoliday(
 }
 
 export async function deleteSchoolHoliday(id: string): Promise<void> {
+  if (await isMigrated()) return dbDeleteSchoolHoliday(id);
   await callPost("deleteSchoolHoliday", { id });
 }
 
@@ -375,6 +453,7 @@ export type Reserved = {
 };
 
 export async function listReserved(): Promise<Reserved[]> {
+  if (await isMigrated()) return dbListReserved();
   try {
     const data = (await callGet("listReserved")) as {
       reserved: Reserved[] | { reserved: Reserved[] };
@@ -396,6 +475,7 @@ export async function listReserved(): Promise<Reserved[]> {
 export async function createReserved(
   payload: { startDate: string; endDate: string; note?: string },
 ): Promise<Reserved> {
+  if (await isMigrated()) return dbCreateReserved(payload);
   const data = (await callPost("createReserved", payload)) as {
     reserved: Reserved | { reserved: Reserved };
   };
@@ -411,6 +491,7 @@ export async function createReserved(
 }
 
 export async function deleteReserved(id: string): Promise<void> {
+  if (await isMigrated()) return dbDeleteReserved(id);
   await callPost("deleteReserved", { id });
 }
 
@@ -419,6 +500,7 @@ export async function deleteReserved(id: string): Promise<void> {
 export const DEFAULT_NINTH_COLOR = "#1e3a8a";
 
 export async function listSettings(): Promise<Record<string, string>> {
+  if (await isMigrated()) return dbListSettings();
   try {
     const data = (await callGet("listSettings")) as {
       settings: { key: string; value: string }[];
@@ -432,5 +514,110 @@ export async function listSettings(): Promise<Record<string, string>> {
 }
 
 export async function setSetting(key: string, value: string): Promise<void> {
+  if (await isMigrated()) return dbSetSetting(key, value);
   await callPost("setSetting", { key, value });
+}
+
+// ============ ONE-TIME MIGRATION: Google Sheets → Turso ============
+
+export type MigrationStatus = {
+  connected: boolean;
+  migrated: boolean;
+  turso: Record<string, number> | null;
+  error?: string;
+};
+
+export async function migrationStatus(): Promise<MigrationStatus> {
+  try {
+    const migrated = await isMigrated();
+    const turso = await dbCounts();
+    return { connected: true, migrated, turso };
+  } catch (err) {
+    return { connected: false, migrated: false, turso: null, error: String(err) };
+  }
+}
+
+// Reads everything fresh from Sheets, writes it to Turso, verifies the counts,
+// then flips the switch. Refuses to run once migrated, so newer Turso data can
+// never be overwritten by the Sheet.
+export async function migrateSheetsToTurso(): Promise<Record<string, number>> {
+  if (await isMigrated()) throw new Error("Already migrated — refusing to overwrite Turso data.");
+
+  const fresh = { revalidate: 0 };
+  const evData = (await callGet("list", {}, fresh)) as { events: SOPEvent[] };
+  const holData = (await callGet("listHolidays", {}, fresh)) as { holidays: Holiday[] };
+  const shData = (await callGet("listSchoolHolidays", {}, fresh)) as {
+    schoolHolidays: SchoolHoliday[] | { schoolHolidays: SchoolHoliday[] };
+  };
+  const resData = (await callGet("listReserved", {}, fresh)) as {
+    reserved: Reserved[] | { reserved: Reserved[] };
+  };
+  const setData = (await callGet("listSettings", {}, fresh)) as {
+    settings: { key: string; value: string }[];
+  };
+
+  const events: SOPEvent[] = (evData.events || [])
+    .filter((e) => e && e.id)
+    .map((e) => {
+      const date = normalizeDate(e.date);
+      return {
+        ...e,
+        id: String(e.id),
+        name: String(e.name || ""),
+        date,
+        endDate: normalizeDate(e.endDate) || date,
+        startTime: normalizeTime(e.startTime),
+        endTime: normalizeTime(e.endTime),
+        pax: e.pax == null ? "" : String(e.pax),
+        organizer: String(e.organizer || ""),
+        organizerContact: e.organizerContact == null ? "" : String(e.organizerContact),
+        pic: e.pic == null ? "" : String(e.pic),
+        requirements: e.requirements || {},
+        checklistState: e.checklistState || {},
+        posterUrl: e.posterUrl ? String(e.posterUrl) : "",
+        posterViewUrl: e.posterViewUrl ? String(e.posterViewUrl) : "",
+        venue: String(e.venue || "big"),
+      };
+    });
+
+  const holidays = (holData.holidays || []).map((h) => ({
+    id: String(h.id || ""),
+    date: normalizeDate(h.date),
+    name: String(h.name || ""),
+  }));
+  const shRaw = Array.isArray(shData.schoolHolidays)
+    ? shData.schoolHolidays
+    : shData.schoolHolidays?.schoolHolidays || [];
+  const schoolHolidays = shRaw.map((h) => ({
+    id: String(h.id || ""),
+    startDate: normalizeDate(h.startDate),
+    endDate: normalizeDate(h.endDate),
+  }));
+  const resRaw = Array.isArray(resData.reserved) ? resData.reserved : resData.reserved?.reserved || [];
+  const reserved = resRaw.map((r) => ({
+    id: String(r.id || ""),
+    startDate: normalizeDate(r.startDate),
+    endDate: normalizeDate(r.endDate),
+    note: String(r.note || ""),
+  }));
+  const settings: Record<string, string> = {};
+  for (const x of setData.settings || []) settings[String(x.key)] = String(x.value ?? "");
+
+  await dbImportAll({ events, holidays, schoolHolidays, reserved, settings });
+
+  const counts = await dbCounts();
+  const expected: Record<string, number> = {
+    events: events.length,
+    holidays: holidays.length,
+    school_holidays: schoolHolidays.length,
+    reserved: reserved.length,
+  };
+  for (const [table, n] of Object.entries(expected)) {
+    if (counts[table] < n) {
+      throw new Error(`Copy check failed for ${table}: Sheet had ${n}, Turso has ${counts[table]}. Still using Google Sheets.`);
+    }
+  }
+
+  await dbSetMigrated();
+  return counts;
 }

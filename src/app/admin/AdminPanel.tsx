@@ -182,6 +182,12 @@ export default function AdminPanel({ initialEvents }: { initialEvents: SOPEvent[
           >
             9th Floor colour →
           </Link>
+          <Link
+            href="/admin/database"
+            className="text-xs font-semibold text-gray-600 hover:text-gray-800"
+          >
+            Database →
+          </Link>
           <button
             onClick={logout}
             className="text-xs text-gray-400 hover:text-gray-700"

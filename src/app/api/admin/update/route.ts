@@ -1,9 +1,7 @@
 import { revalidatePath } from "next/cache";
 import { NextRequest, NextResponse } from "next/server";
 import { isAdminAuthed } from "@/lib/admin";
-
-const SHEETS_API_URL = process.env.SHEETS_API_URL;
-const SHEETS_API_SECRET = process.env.SHEETS_API_SECRET;
+import { updateEventMeta } from "@/lib/sheets";
 
 export async function POST(req: NextRequest) {
   if (!(await isAdminAuthed())) {
@@ -21,32 +19,10 @@ export async function POST(req: NextRequest) {
         { status: 400 },
       );
     }
-
-    if (!SHEETS_API_URL || !SHEETS_API_SECRET) {
-      return NextResponse.json(
-        { ok: false, error: "Sheets backend not configured" },
-        { status: 500 },
-      );
-    }
-
-    const params = new URLSearchParams({
-      action: "updateMeta",
-      secret: SHEETS_API_SECRET,
-    });
-    const res = await fetch(`${SHEETS_API_URL}?${params.toString()}`, {
-      method: "POST",
-      headers: { "Content-Type": "text/plain;charset=utf-8" },
-      body: JSON.stringify({ id: body.id, fields: body.fields }),
-      redirect: "follow",
-      cache: "no-store",
-    });
-    const data = await res.json();
-    if (!data.ok) {
-      return NextResponse.json(data, { status: 500 });
-    }
+    const event = await updateEventMeta(body.id, body.fields);
     revalidatePath("/");
     revalidatePath(`/events/${body.id}`);
-    return NextResponse.json({ ok: true, event: data.event });
+    return NextResponse.json({ ok: true, event });
   } catch (err) {
     return NextResponse.json(
       { ok: false, error: String(err) },
