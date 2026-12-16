@@ -19,6 +19,25 @@ function formatDate(s: string): string {
   });
 }
 
+type Parsed = { date: string; name: string; error?: string };
+
+// One holiday per line: "YYYY-MM-DD Name" (space, tab, comma or | between).
+function parseBulk(text: string): Parsed[] {
+  return text
+    .split("\n")
+    .map((l) => l.trim())
+    .filter(Boolean)
+    .map((line) => {
+      const m = line.match(/^(\d{4}-\d{2}-\d{2})[\s,|\t]+(.+)$/);
+      if (!m) return { date: "", name: line, error: "Start the line with a date like 2027-02-05" };
+      const d = parseLocalDate(m[1]);
+      if (isNaN(d.getTime()) || m[1] !== `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`) {
+        return { date: m[1], name: m[2].trim(), error: "Not a real date" };
+      }
+      return { date: m[1], name: m[2].trim() };
+    });
+}
+
 export default function HolidaysClient({ initial }: { initial: Holiday[] }) {
   const [holidays, setHolidays] = useState<Holiday[]>(
     [...initial].sort((a, b) => a.date.localeCompare(b.date)),
@@ -27,6 +46,44 @@ export default function HolidaysClient({ initial }: { initial: Holiday[] }) {
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [bulkText, setBulkText] = useState("");
+  const [bulkMsg, setBulkMsg] = useState<string | null>(null);
+
+  const parsed = parseBulk(bulkText);
+  const isDup = (p: Parsed) => holidays.some((h) => h.date === p.date && h.name.trim() === p.name);
+  const toAdd = parsed.filter((p) => !p.error && !isDup(p));
+
+  async function addBulk() {
+    setBusy(true);
+    setBulkMsg(null);
+    let saved = 0;
+    const failed: string[] = [];
+    for (const p of toAdd) {
+      try {
+        const res = await fetch("/api/holidays", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ date: p.date, name: p.name }),
+        });
+        const data = await res.json();
+        if (data.ok) {
+          saved++;
+          setHolidays((prev) =>
+            [...prev, data.holiday].sort((a, b) => a.date.localeCompare(b.date)),
+          );
+        } else failed.push(`${p.date} ${p.name}`);
+      } catch {
+        failed.push(`${p.date} ${p.name}`);
+      }
+    }
+    setBusy(false);
+    setBulkMsg(
+      failed.length
+        ? `Added ${saved}. Couldn't add: ${failed.join(", ")}`
+        : `✓ Added ${saved} holiday${saved === 1 ? "" : "s"}.`,
+    );
+    if (!failed.length) setBulkText("");
+  }
 
   async function add(e: React.FormEvent) {
     e.preventDefault();
@@ -137,6 +194,56 @@ export default function HolidaysClient({ initial }: { initial: Holiday[] }) {
         </div>
         {error && <p className="text-rose-600 text-xs mt-2">{error}</p>}
       </form>
+
+      {/* Bulk add */}
+      <div className="bg-white border border-gray-200 rounded-xl p-4 sm:p-5 mb-8">
+        <p className="text-xs font-semibold uppercase tracking-wide text-gray-500 mb-1">
+          Add several at once
+        </p>
+        <p className="text-xs text-gray-500 mb-3">
+          One per line: date, then name — e.g. <code className="bg-gray-100 px-1 rounded">2027-02-05 Chinese New Year&apos;s Eve</code>
+        </p>
+        <label htmlFor="bulk-holidays" className="sr-only">Holidays to add</label>
+        <textarea
+          id="bulk-holidays"
+          value={bulkText}
+          onChange={(e) => {
+            setBulkText(e.target.value);
+            setBulkMsg(null);
+          }}
+          rows={6}
+          placeholder={"2027-02-05 Chinese New Year's Eve\n2027-02-14 Valentine's Day"}
+          className="w-full px-3 py-2 border border-gray-200 rounded-md text-sm font-mono focus:ring-2 focus:ring-blue-500 outline-none"
+        />
+        {parsed.length > 0 && (
+          <ul className="mt-3 space-y-1 text-xs">
+            {parsed.map((p, i) => (
+              <li key={i} className="flex gap-2">
+                <span className="tabular-nums text-gray-500 w-36 flex-shrink-0">
+                  {p.date ? formatDate(p.date) : "—"}
+                </span>
+                <span className="text-gray-800 min-w-0 break-words">{p.name}</span>
+                {p.error ? (
+                  <span className="text-rose-600 flex-shrink-0">· {p.error}</span>
+                ) : isDup(p) ? (
+                  <span className="text-gray-400 flex-shrink-0">· already added</span>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        )}
+        <div className="flex flex-wrap items-center gap-3 mt-3">
+          <button
+            type="button"
+            onClick={addBulk}
+            disabled={busy || toAdd.length === 0}
+            className="bg-blue-600 text-white text-sm font-semibold px-4 py-2 rounded-md hover:bg-blue-700 disabled:opacity-50"
+          >
+            {busy ? "Adding…" : `Add ${toAdd.length} holiday${toAdd.length === 1 ? "" : "s"}`}
+          </button>
+          {bulkMsg && <span className="text-sm text-emerald-700">{bulkMsg}</span>}
+        </div>
+      </div>
 
       {/* List */}
       <div className="space-y-2">
