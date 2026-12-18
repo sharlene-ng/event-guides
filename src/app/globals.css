@@ -53,8 +53,3 @@ body {
   background-color: #dbeafe;
   color: #1e3a8a;
 }
-
-/* Main calendar: reserved dates as light grey diagonal stripes */
-.bg-reserved-stripes {
-  background: repeating-linear-gradient(135deg, #ffffff 0 6px, #eceef1 6px 8px);
-}

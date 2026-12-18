@@ -318,7 +318,7 @@ export default function CalendarView({
                       isHoliday
                         ? "bg-gray-100"
                         : isReserved
-                          ? "bg-reserved-stripes"
+                          ? "bg-gray-100"
                           : isSchoolHoliday
                             ? "bg-blue-50"
                             : inMonth
@@ -480,7 +480,7 @@ export default function CalendarView({
           School holiday
         </span>
         <span className="inline-flex items-center gap-1.5">
-          <span className="w-4 h-3 rounded bg-reserved-stripes border border-gray-300" />
+          <span className="w-4 h-2 rounded bg-gray-100 border border-gray-300" />
           <span className="text-red-600 font-semibold">RESERVED (blocked)</span>
         </span>
         <span className="inline-flex items-center gap-1.5">
