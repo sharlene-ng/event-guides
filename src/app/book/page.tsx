@@ -629,7 +629,12 @@ function BookingPageInner() {
 
             <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 text-xs text-gray-500 -mt-1">
               <span className="inline-flex items-center gap-1.5">
-                <span className="inline-block w-4 h-4 rounded bg-gray-200 border border-gray-300" />
+                <span
+                  className="inline-flex items-center justify-center w-5 h-5 rounded border border-gray-200 text-[10px] text-red-600/60"
+                  style={{ background: "repeating-linear-gradient(135deg, transparent 0 3px, rgba(156,163,175,0.35) 3px 4px)" }}
+                >
+                  13
+                </span>
                 Reserved{isAdmin ? " (admins can still book)" : " — not available"}
               </span>
               <span className="inline-flex items-center gap-1.5">

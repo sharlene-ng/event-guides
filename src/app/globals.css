@@ -25,10 +25,10 @@ body {
   cursor: not-allowed;
 }
 
-/* Reserved dates: grey box, no strike-through */
+/* Reserved dates: diagonal stripes + faded red number, no strike-through */
 .rdp-reserved .rdp-day_button {
-  background-color: #e5e7eb;
-  color: #6b7280;
+  background: repeating-linear-gradient(135deg, transparent 0 4px, rgba(156, 163, 175, 0.35) 4px 5px);
+  color: rgba(220, 38, 38, 0.6);
   border-radius: 8px;
 }
 .rdp-reserved.rdp-disabled {
