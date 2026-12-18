@@ -3,6 +3,7 @@ import { Inter } from "next/font/google";
 import "./globals.css";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
+import UpdateBanner from "@/components/UpdateBanner";
 
 const inter = Inter({
   subsets: ["latin"],
@@ -22,6 +23,7 @@ export default function RootLayout({
   return (
     <html lang="en" className={`${inter.variable} h-full`}>
       <body className="min-h-full flex flex-col bg-gray-50 text-gray-900 font-sans antialiased">
+        <UpdateBanner />
         <Navbar />
         <main className="flex-1">{children}</main>
         <Footer />
