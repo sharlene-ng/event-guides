@@ -25,6 +25,17 @@ body {
   cursor: not-allowed;
 }
 
+/* Reserved dates: grey box, no strike-through */
+.rdp-reserved .rdp-day_button {
+  background-color: #e5e7eb;
+  color: #6b7280;
+  border-radius: 8px;
+}
+.rdp-reserved.rdp-disabled {
+  text-decoration: none;
+  opacity: 1;
+}
+
 .rdp-today:not(.rdp-selected) .rdp-day_button {
   font-weight: 700;
   color: #2563eb;

@@ -163,6 +163,7 @@ function BookingPageInner() {
 
   // Booked dates from API
   const [bookedRanges, setBookedRanges] = useState<BookedRange[]>([]);
+  const [reservedRanges, setReservedRanges] = useState<{ startDate: string; endDate: string }[]>([]);
 
   // Venue — BIG Hall by default. The picker below only renders for a logged-in
   // admin; public/external bookers always submit BIG Hall. Availability is
@@ -223,6 +224,15 @@ function BookingPageInner() {
       .then((r) => r.json())
       .then((d) => {
         if (d.ok && Array.isArray(d.ranges)) setBookedRanges(d.ranges);
+      })
+      .catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    fetch("/api/reserved")
+      .then((r) => r.json())
+      .then((d) => {
+        if (d.ok && Array.isArray(d.reserved)) setReservedRanges(d.reserved);
       })
       .catch(() => {});
   }, []);
@@ -289,6 +299,17 @@ function BookingPageInner() {
       from: parseLocalDate(r.start),
       to: parseLocalDate(r.end),
     }));
+  // Reserved dates (admin "Reserved dates" page) apply to BIG Hall. They show
+  // grey; public bookers can't pick them, admins still can.
+  const reservedDays =
+    venue === "big"
+      ? reservedRanges
+          .filter((r) => r.startDate)
+          .map((r) => ({
+            from: parseLocalDate(r.startDate),
+            to: parseLocalDate(r.endDate || r.startDate),
+          }))
+      : [];
   // Also disable past dates
   const today = new Date();
   today.setHours(0, 0, 0, 0);
@@ -577,8 +598,8 @@ function BookingPageInner() {
           {/* Date & time */}
           <Card label="Date & Time">
             <p className="text-sm text-gray-500 -mt-2">
-              Click a single day, or click two days for a range. Greyed-out
-              days are already booked.
+              Click a single day, or click two days for a range. Grey and
+              crossed-out days aren&apos;t available.
             </p>
 
             <div className="bg-gray-50 border border-gray-200 rounded-lg p-2 sm:p-4 flex justify-center">
@@ -586,7 +607,12 @@ function BookingPageInner() {
                 mode="range"
                 selected={range}
                 onSelect={setRange}
-                disabled={[{ before: today }, ...disabledRanges]}
+                disabled={[
+                  { before: today },
+                  ...disabledRanges,
+                  ...(isAdmin ? [] : reservedDays),
+                ]}
+                modifiers={{ reserved: reservedDays }}
                 showOutsideDays
                 weekStartsOn={1}
                 modifiersClassNames={{
@@ -596,8 +622,20 @@ function BookingPageInner() {
                   range_middle: "rdp-range-middle",
                   today: "rdp-today",
                   disabled: "rdp-disabled",
+                  reserved: "rdp-reserved",
                 }}
               />
+            </div>
+
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 text-xs text-gray-500 -mt-1">
+              <span className="inline-flex items-center gap-1.5">
+                <span className="inline-block w-4 h-4 rounded bg-gray-200 border border-gray-300" />
+                Reserved{isAdmin ? " (admins can still book)" : " — not available"}
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="text-gray-400 line-through">11</span>
+                Already booked
+              </span>
             </div>
 
             {range?.from && (
