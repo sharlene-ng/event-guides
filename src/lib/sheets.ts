@@ -40,6 +40,7 @@ export type EventRequirements = {
   color?: string;             // calendar bar color: 'blue', 'emerald', etc.
   department?: string;        // from the admin-managed Department list
   projectName?: string;       // from the admin-managed Project Name list
+  duty?: Record<string, string[]>; // duty roster: duty id → people on duty
 };
 
 export type SOPEvent = {
@@ -688,4 +689,23 @@ export async function resyncNinthFloorCalendar(): Promise<number> {
     .filter((e) => e.venue === "9th" && (e.status === "approved" || e.status === "reserved"));
   for (const e of events) notifyLater("meta", e);
   return events.length;
+}
+
+// Duty roster: replace the people on duty for one booking. Kept inside the
+// requirements JSON; doesn't touch the FD Calendar or send any email.
+export async function setEventDuty(
+  id: string,
+  duty: Record<string, string[]>,
+): Promise<Record<string, string[]>> {
+  if (!(await isMigrated())) throw new Error("The duty roster needs the Turso database.");
+  const ev = await dbGetEvent(id);
+  if (!ev) throw new Error("Booking not found");
+  const clean: Record<string, string[]> = {};
+  for (const [k, v] of Object.entries(duty || {})) {
+    const names = (Array.isArray(v) ? v : []).map((n) => String(n).trim()).filter(Boolean);
+    if (names.length) clean[k] = names;
+  }
+  const requirements = { ...(normalizeEvent(ev).requirements || {}), duty: clean };
+  await dbUpdateEvent(id, { requirements });
+  return clean;
 }

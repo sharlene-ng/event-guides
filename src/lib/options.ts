@@ -37,3 +37,37 @@ export function matchesFilter(
   if (f.project && (req?.projectName || "") !== f.project) return false;
   return true;
 }
+
+// ---- Duty roster ----
+// Duties (rows of the roster) are stored as JSON in Settings under "duties".
+// `id` is stable so renaming a duty keeps the names already assigned.
+export type DutyDef = { id: string; name: string; need: number };
+
+export const DUTY_KEY = "duties";
+
+export const DEFAULT_DUTIES: DutyDef[] = [
+  { id: "nametag", name: "Nametag", need: 1 },
+  { id: "table", name: "Table arrangement", need: 2 },
+  { id: "coffee", name: "Coffee & snacks", need: 1 },
+  { id: "registration", name: "Registrations", need: 1 },
+  { id: "av", name: "AV console", need: 2 },
+  { id: "testimonial", name: "Testimonials", need: 1 },
+];
+
+export function dutiesFromSettings(settings: Record<string, string>): DutyDef[] {
+  const raw = settings[DUTY_KEY];
+  if (!raw) return DEFAULT_DUTIES;
+  try {
+    const v = JSON.parse(raw);
+    if (!Array.isArray(v)) return DEFAULT_DUTIES;
+    return v
+      .map((d) => ({
+        id: String(d?.id || ""),
+        name: String(d?.name || "").trim(),
+        need: Math.max(1, Math.min(9, Number(d?.need) || 1)),
+      }))
+      .filter((d) => d.id && d.name);
+  } catch {
+    return DEFAULT_DUTIES;
+  }
+}

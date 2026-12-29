@@ -206,6 +206,12 @@ export default function AdminPanel({
             Database →
           </Link>
           <Link
+            href="/admin/roster"
+            className="text-xs font-semibold text-emerald-600 hover:text-emerald-700"
+          >
+            Duty roster →
+          </Link>
+          <Link
             href="/admin/options"
             className="text-xs font-semibold text-purple-600 hover:text-purple-700"
           >
