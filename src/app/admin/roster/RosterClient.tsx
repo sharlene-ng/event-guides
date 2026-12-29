@@ -68,6 +68,15 @@ function inMonth(e: RosterEvent, key: string): boolean {
 function norm(name: string): string {
   return name.trim().toLowerCase();
 }
+// Which workshop a booking belongs to: its Project tag, else its name
+// without the run number or language ("PROMAX 003", "… (CHI)").
+function groupName(e: RosterEvent): string {
+  return (
+    e.projectName.trim() ||
+    e.name.replace(/[（(][^)）]*[)）]/g, "").replace(/\s+#?\d+\s*$/, "").replace(/\s+/g, " ").trim() ||
+    e.name.trim()
+  );
+}
 function newId(): string {
   return `d_${Math.random().toString(36).slice(2, 8)}`;
 }
@@ -85,6 +94,7 @@ export default function RosterClient({
   const [duties, setDuties] = useState(initialDuties);
   const [editingDuties, setEditingDuties] = useState(false);
   const [unfilledOnly, setUnfilledOnly] = useState(false);
+  const [group, setGroup] = useState(""); // "" = month view
   const [saveState, setSaveState] = useState<"idle" | "saving" | "saved" | "error">("idle");
   const [error, setError] = useState<string | null>(null);
 
@@ -104,7 +114,30 @@ export default function RosterClient({
   const isFilled = (e: RosterEvent, d: DutyDef) => assigned(e, d).length >= d.need;
   const filledCount = (e: RosterEvent) => duties.filter((d) => isFilled(e, d)).length;
 
-  const monthEvents = events.filter((e) => inMonth(e, month));
+  const todayDate = useMemo(() => {
+    const d = new Date();
+    return `${todayKey}-${String(d.getDate()).padStart(2, "0")}`;
+  }, [todayKey]);
+  // Workshops for the filter: one entry per group, with its upcoming count.
+  const groups = useMemo(() => {
+    const m = new Map<string, { name: string; count: number }>();
+    for (const e of events) {
+      if (e.endDate < todayDate) continue;
+      const name = groupName(e);
+      const k = norm(name);
+      const g = m.get(k) || { name, count: 0 };
+      if (e.projectName.trim()) g.name = e.projectName.trim(); // prefer the tag's spelling
+      g.count += 1;
+      m.set(k, g);
+    }
+    return [...m.entries()].map(([key, g]) => ({ key, ...g })).sort((a, b) => a.name.localeCompare(b.name));
+  }, [events, todayDate]);
+  const groupLabel = groups.find((g) => g.key === group)?.name || "";
+  // What's on screen: one month, or every upcoming run of the chosen workshop.
+  const monthEvents = group
+    ? events.filter((e) => norm(groupName(e)) === group && e.endDate >= todayDate)
+    : events.filter((e) => inMonth(e, month));
+  const scopeLabel = group ? groupLabel : monthLabel(month);
   const shown = unfilledOnly
     ? monthEvents.filter((e) => filledCount(e) < duties.length)
     : monthEvents;
@@ -141,7 +174,7 @@ export default function RosterClient({
           }
     return { found, flagged };
   }, [events]);
-  const monthClashes = clashes.found.filter((c) => inMonth(c.a, month) || inMonth(c.b, month));
+  const monthClashes = clashes.found.filter((c) => monthEvents.includes(c.a) || monthEvents.includes(c.b));
 
   // Team load for the month: duties held and days on site.
   const load = useMemo(() => {
@@ -203,7 +236,7 @@ export default function RosterClient({
   async function exportExcel() {
     const ExcelJS = (await import("exceljs")).default;
     const wb = new ExcelJS.Workbook();
-    const ws = wb.addWorksheet(monthLabel(month));
+    const ws = wb.addWorksheet(scopeLabel.replace(/[\\/?*:[\]]/g, " ").slice(0, 31) || "Roster");
     const evs = monthEvents;
     const thin = { style: "thin" as const, color: { argb: "FFD1D5DB" } };
     const border = { top: thin, left: thin, bottom: thin, right: thin };
@@ -235,7 +268,7 @@ export default function RosterClient({
     });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
-    a.download = `Duty roster - ${monthLabel(month)}.xlsx`;
+    a.download = `Duty roster - ${scopeLabel.replace(/[\\/:*?"<>|｜]/g, " ")}.xlsx`;
     a.click();
     URL.revokeObjectURL(a.href);
   }
@@ -263,11 +296,26 @@ export default function RosterClient({
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <select
+            value={group}
+            onChange={(e) => setGroup(e.target.value)}
+            className={`${btn} pr-7 max-w-[16rem] ${group ? "!bg-blue-50 !border-blue-300 !text-blue-800" : ""}`}
+            aria-label="Choose a workshop"
+          >
+            <option value="">All workshops (by month)</option>
+            {groups.map((g) => (
+              <option key={g.key} value={g.key}>
+                {g.name} ({g.count})
+              </option>
+            ))}
+          </select>
+          {!group && (
           <div className="inline-flex items-center rounded-md border border-gray-300 bg-white overflow-hidden">
             <button type="button" onClick={() => setMonth(shiftMonth(month, -1))} className="px-2.5 py-1.5 text-gray-600 hover:bg-gray-50" aria-label="Previous month">‹</button>
             <span className="px-2 text-sm font-semibold text-gray-800 min-w-[9rem] text-center">{monthLabel(month)}</span>
             <button type="button" onClick={() => setMonth(shiftMonth(month, 1))} className="px-2.5 py-1.5 text-gray-600 hover:bg-gray-50" aria-label="Next month">›</button>
           </div>
+          )}
           <button type="button" onClick={() => setUnfilledOnly((v) => !v)} className={`${btn} ${unfilledOnly ? "!bg-amber-50 !border-amber-300 !text-amber-800" : ""}`}>
             {unfilledOnly ? "✓ " : ""}Unfilled only
           </button>
@@ -293,8 +341,10 @@ export default function RosterClient({
       {shown.length === 0 ? (
         <div className="bg-white border border-dashed border-gray-300 rounded-xl p-10 text-center text-gray-400 text-sm">
           {monthEvents.length === 0
-            ? `No confirmed bookings in ${monthLabel(month)}.`
-            : "Every booking this month is fully staffed. 🎉"}
+            ? group
+              ? `No upcoming bookings for ${groupLabel}.`
+              : `No confirmed bookings in ${monthLabel(month)}.`
+            : `Every booking ${group ? "for this workshop" : "this month"} is fully staffed. 🎉`}
         </div>
       ) : (
         <div className="overflow-x-auto bg-white border border-gray-200 rounded-xl">
@@ -390,10 +440,10 @@ export default function RosterClient({
         </div>
         <div className="bg-white border border-gray-200 rounded-xl p-4">
           <p className="text-xs font-semibold uppercase tracking-wide text-gray-500 mb-2">
-            Team load · {monthLabel(month)}
+            Team load · {scopeLabel}
           </p>
           {load.length === 0 ? (
-            <p className="text-sm text-gray-400">No one assigned yet this month.</p>
+            <p className="text-sm text-gray-400">No one assigned yet.</p>
           ) : (
             <ul className="divide-y divide-gray-100">
               {load.map((p) => (
