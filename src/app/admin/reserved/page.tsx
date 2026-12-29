@@ -7,7 +7,7 @@ export const dynamic = "force-dynamic";
 
 export default async function ReservedAdminPage() {
   if (!(await isAdminAuthed())) {
-    redirect("/login?redirect=/admin/reserved");
+    redirect("/admin/login?redirect=/admin/reserved");
   }
 
   let reserved;

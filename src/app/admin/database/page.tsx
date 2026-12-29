@@ -7,7 +7,7 @@ export const dynamic = "force-dynamic";
 
 export default async function DatabaseAdminPage() {
   if (!(await isAdminAuthed())) {
-    redirect("/login?redirect=/admin/database");
+    redirect("/admin/login?redirect=/admin/database");
   }
   const status = await migrationStatus();
   return <DatabaseClient initial={status} />;

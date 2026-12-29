@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 
 export default async function RosterPage() {
   if (!(await isAdminAuthed())) {
-    redirect("/login?redirect=/admin/roster");
+    redirect("/admin/login?redirect=/admin/roster");
   }
 
   const [events, settings] = await Promise.all([

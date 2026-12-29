@@ -7,7 +7,7 @@ export const dynamic = "force-dynamic";
 
 export default async function VenueAdminPage() {
   if (!(await isAdminAuthed())) {
-    redirect("/login?redirect=/admin/venue");
+    redirect("/admin/login?redirect=/admin/venue");
   }
 
   let color = DEFAULT_NINTH_COLOR;

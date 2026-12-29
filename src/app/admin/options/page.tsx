@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 
 export default async function OptionsAdminPage() {
   if (!(await isAdminAuthed())) {
-    redirect("/login?redirect=/admin/options");
+    redirect("/admin/login?redirect=/admin/options");
   }
   let settings: Record<string, string> = {};
   try {

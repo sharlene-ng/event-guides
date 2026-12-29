@@ -7,7 +7,7 @@ export const dynamic = "force-dynamic";
 
 export default async function HolidaysAdminPage() {
   if (!(await isAdminAuthed())) {
-    redirect("/login?redirect=/admin/holidays");
+    redirect("/admin/login?redirect=/admin/holidays");
   }
 
   let holidays;
