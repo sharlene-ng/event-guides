@@ -85,16 +85,22 @@ export default function RosterClient({
   events: initialEvents,
   initialDuties,
   ninthColor,
+  initialOff,
 }: {
   events: RosterEvent[];
   initialDuties: DutyDef[];
   ninthColor: string;
+  initialOff: string[];
 }) {
   const [events, setEvents] = useState(initialEvents);
   const [duties, setDuties] = useState(initialDuties);
   const [editingDuties, setEditingDuties] = useState(false);
   const [unfilledOnly, setUnfilledOnly] = useState(false);
   const [group, setGroup] = useState(""); // "" = month view
+  // Bookings switched off while planning: shown collapsed, left out of
+  // the export, team load and clash checks.
+  const [off, setOff] = useState<Set<string>>(() => new Set(initialOff));
+  const isOff = (e: RosterEvent) => off.has(e.id);
   const [saveState, setSaveState] = useState<"idle" | "saving" | "saved" | "error">("idle");
   const [error, setError] = useState<string | null>(null);
 
@@ -142,8 +148,9 @@ export default function RosterClient({
     ? events.filter((e) => norm(groupName(e)) === group && e.endDate >= todayDate)
     : events.filter((e) => inMonth(e, month));
   const scopeLabel = group ? groupLabel : monthLabel(month);
+  const activeEvents = monthEvents.filter((e) => !isOff(e));
   const shown = unfilledOnly
-    ? monthEvents.filter((e) => filledCount(e) < duties.length)
+    ? monthEvents.filter((e) => isOff(e) || filledCount(e) < duties.length)
     : monthEvents;
 
   // Everyone who has been put on any duty, for name suggestions.
@@ -158,7 +165,8 @@ export default function RosterClient({
   // Clashes: the same person on two bookings whose dates overlap.
   const clashes = useMemo(() => {
     const people = new Map<string, { name: string; evs: RosterEvent[] }>();
-    for (const e of events)
+    for (const e of events) {
+      if (off.has(e.id)) continue;
       for (const list of Object.values(e.duty))
         for (const n of list) {
           const k = norm(n);
@@ -166,6 +174,7 @@ export default function RosterClient({
           if (!p.evs.includes(e)) p.evs.push(e);
           people.set(k, p);
         }
+    }
     const found: { name: string; a: RosterEvent; b: RosterEvent }[] = [];
     const flagged = new Set<string>(); // `${eventId}|${person}`
     for (const { name, evs } of people.values())
@@ -177,13 +186,13 @@ export default function RosterClient({
             flagged.add(`${evs[j].id}|${norm(name)}`);
           }
     return { found, flagged };
-  }, [events]);
+  }, [events, off]);
   const monthClashes = clashes.found.filter((c) => monthEvents.includes(c.a) || monthEvents.includes(c.b));
 
   // Team load for the month: duties held and days on site.
   const load = useMemo(() => {
     const people = new Map<string, { name: string; duties: number; evs: Set<RosterEvent> }>();
-    for (const e of monthEvents)
+    for (const e of activeEvents)
       for (const d of duties)
         for (const n of assigned(e, d)) {
           const k = norm(n);
@@ -195,7 +204,7 @@ export default function RosterClient({
     return [...people.values()]
       .map((p) => ({ name: p.name, duties: p.duties, days: [...p.evs].reduce((s, e) => s + dayCount(e), 0) }))
       .sort((a, b) => b.duties - a.duties || b.days - a.days);
-  }, [monthEvents, duties]);
+  }, [activeEvents, duties]);
 
   async function saveDuty(eventId: string, duty: Record<string, string[]>) {
     const before = events;
@@ -215,6 +224,30 @@ export default function RosterClient({
       setEvents(before);
       setSaveState("error");
       setError(String(e instanceof Error ? e.message : e));
+    }
+  }
+
+  async function toggleOff(e: RosterEvent) {
+    const before = off;
+    const next = new Set(off);
+    if (next.has(e.id)) next.delete(e.id);
+    else next.add(e.id);
+    setOff(next);
+    setSaveState("saving");
+    setError(null);
+    try {
+      const res = await fetch("/api/settings", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ key: "rosterOff", value: JSON.stringify([...next]) }),
+      });
+      const data = await res.json();
+      if (!data.ok) throw new Error(data.error || "Could not save");
+      setSaveState("saved");
+    } catch (err) {
+      setOff(before);
+      setSaveState("error");
+      setError(String(err instanceof Error ? err.message : err));
     }
   }
 
@@ -241,7 +274,7 @@ export default function RosterClient({
     const ExcelJS = (await import("exceljs")).default;
     const wb = new ExcelJS.Workbook();
     const ws = wb.addWorksheet(scopeLabel.replace(/[\\/?*:[\]]/g, " ").slice(0, 31) || "Roster");
-    const evs = monthEvents;
+    const evs = activeEvents;
     const thin = { style: "thin" as const, color: { argb: "FFD1D5DB" } };
     const border = { top: thin, left: thin, bottom: thin, right: thin };
 
@@ -334,7 +367,7 @@ export default function RosterClient({
           <button type="button" onClick={() => setEditingDuties((v) => !v)} className={btn}>
             ⚙ Duties
           </button>
-          <button type="button" onClick={exportExcel} disabled={!monthEvents.length} className={`${btn} disabled:opacity-50`}>
+          <button type="button" onClick={exportExcel} disabled={!activeEvents.length} className={`${btn} disabled:opacity-50`}>
             ⬇ Excel
           </button>
         </div>
@@ -371,6 +404,18 @@ export default function RosterClient({
                     e.venue === "9th"
                       ? ninthColor
                       : STRIP[colorForEventName(`${e.name} ${e.projectName}`, e.color) || "blue"] || STRIP.blue;
+                  if (isOff(e))
+                    return (
+                      <th
+                        key={e.id}
+                        className="border-b border-r border-gray-200 px-2 pt-2 pb-2.5 text-left align-top w-[110px] min-w-[110px] max-w-[110px] font-normal bg-gray-50"
+                        style={{ borderTop: "4px solid #e5e7eb" }}
+                      >
+                        <div className="text-sm font-bold text-gray-400">{dateRange(e)}</div>
+                        <div className="text-xs text-gray-400 truncate" title={e.name}>{e.name}</div>
+                        <OnOff on={false} onClick={() => toggleOff(e)} />
+                      </th>
+                    );
                   const filled = filledCount(e);
                   const pct = duties.length ? filled / duties.length : 1;
                   const barColor = pct >= 1 ? "#10b981" : pct >= 0.5 ? "#f59e0b" : "#ef4444";
@@ -397,6 +442,7 @@ export default function RosterClient({
                         </span>
                         <span className="text-[10px] text-gray-500 tabular-nums">{filled}/{duties.length}</span>
                       </div>
+                      <OnOff on onClick={() => toggleOff(e)} />
                     </th>
                   );
                 })}
@@ -415,7 +461,9 @@ export default function RosterClient({
                   <th className="sticky left-0 z-10 bg-gray-50 border-b border-r border-gray-200 px-3 py-2 text-left align-top">
                     <span className="text-xs font-semibold text-gray-700">{d.name}</span>
                   </th>
-                  {shown.map((e) => (
+                  {shown.map((e) => isOff(e) ? (
+                    <td key={e.id} className="border-b border-r border-gray-100 bg-gray-50" />
+                  ) : (
                     <DutyCell
                       key={e.id}
                       names={assigned(e, d)}
@@ -476,6 +524,24 @@ export default function RosterClient({
         </div>
       </div>
     </div>
+  );
+}
+
+function OnOff({ on, onClick }: { on: boolean; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={on}
+      onClick={onClick}
+      title={on ? "Switch off while planning (hides it from export and team load)" : "Switch back on"}
+      className="mt-2 inline-flex items-center gap-1.5 text-[10px] font-medium text-gray-500 hover:text-gray-700"
+    >
+      <span className={`relative inline-block w-7 h-4 rounded-full transition-colors ${on ? "bg-emerald-500" : "bg-gray-300"}`}>
+        <span className={`absolute top-0.5 w-3 h-3 rounded-full bg-white shadow transition-all ${on ? "left-3.5" : "left-0.5"}`} />
+      </span>
+      {on ? "On" : "Off"}
+    </button>
   );
 }
 

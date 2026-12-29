@@ -36,6 +36,16 @@ export default async function RosterPage() {
       events={rosterEvents}
       initialDuties={dutiesFromSettings(settings)}
       ninthColor={settings.venue9thColor || DEFAULT_NINTH_COLOR}
+      initialOff={parseOff(settings.rosterOff)}
     />
   );
+}
+
+function parseOff(raw: string | undefined): string[] {
+  try {
+    const v = JSON.parse(raw || "[]");
+    return Array.isArray(v) ? v.map(String) : [];
+  } catch {
+    return [];
+  }
 }
