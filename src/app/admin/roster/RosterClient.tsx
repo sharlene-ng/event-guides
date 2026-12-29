@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { colorForEventName } from "@/lib/colors";
-import { DUTY_KEY, type DutyDef } from "@/lib/options";
+import { DUTY_KEY, DUTY_PHASES, type DutyDef, type DutyPhase } from "@/lib/options";
 
 export type RosterEvent = {
   id: string;
@@ -111,7 +111,11 @@ export default function RosterClient({
   });
 
   const assigned = (e: RosterEvent, d: DutyDef) => e.duty[d.id] || [];
-  const isFilled = (e: RosterEvent, d: DutyDef) => assigned(e, d).length >= d.need;
+  const isFilled = (e: RosterEvent, d: DutyDef) => assigned(e, d).length > 0;
+  // Duties grouped into Pre-event / During event sections, in that order.
+  const sections = DUTY_PHASES.map((p) => ({ ...p, duties: duties.filter((d) => d.phase === p.value) })).filter(
+    (s) => s.duties.length,
+  );
   const filledCount = (e: RosterEvent) => duties.filter((d) => isFilled(e, d)).length;
 
   const todayDate = useMemo(() => {
@@ -244,11 +248,15 @@ export default function RosterClient({
     ws.addRow(["", ...evs.map(dateRange)]);
     ws.addRow(["", ...evs.map((e) => e.name + (e.venue === "9th" ? " (9th Floor)" : ""))]);
     ws.addRow(["", ...evs.map(dayRange)]);
-    for (const d of duties) {
-      ws.addRow([
-        d.name,
-        ...evs.map((e) => assigned(e, d).map((n, i) => `${i + 1}. ${n}`).join("\n")),
-      ]);
+    const sectionRows: number[] = [];
+    for (const sec of sections) {
+      sectionRows.push(ws.addRow([sec.label.toUpperCase(), ...evs.map(() => "")]).number);
+      for (const d of sec.duties) {
+        ws.addRow([
+          d.name,
+          ...evs.map((e) => assigned(e, d).map((n, i) => `${i + 1}. ${n}`).join("\n")),
+        ]);
+      }
     }
     ws.getColumn(1).width = 22;
     evs.forEach((_, i) => (ws.getColumn(i + 2).width = 18));
@@ -259,6 +267,10 @@ export default function RosterClient({
         if (r === 1) cell.font = { bold: true };
         if (r === 3) cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF3F4F6" } };
         if (r > 3 && c > 1) cell.alignment = { vertical: "top", horizontal: "left", wrapText: true };
+        if (sectionRows.includes(r)) {
+          cell.font = { bold: true, color: { argb: "FF4B5563" } };
+          cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFE5E7EB" } };
+        }
       });
     });
 
@@ -353,7 +365,6 @@ export default function RosterClient({
               <tr>
                 <th className="sticky left-0 z-10 bg-gray-50 border-b border-r border-gray-200 px-3 py-2 text-left align-bottom min-w-[150px]">
                   <span className="text-xs font-semibold text-gray-700">Duty</span>
-                  <span className="block text-[11px] font-normal text-gray-400">people needed</span>
                 </th>
                 {shown.map((e) => {
                   const strip =
@@ -392,17 +403,22 @@ export default function RosterClient({
               </tr>
             </thead>
             <tbody>
-              {duties.map((d) => (
+              {sections.map((sec) => [
+                <tr key={`sec-${sec.value}`}>
+                  <th className="sticky left-0 z-10 bg-slate-100 border-b border-r border-gray-200 px-3 py-1.5 text-left text-[11px] font-bold uppercase tracking-wide text-slate-600">
+                    {sec.label}
+                  </th>
+                  <td colSpan={shown.length} className="bg-slate-100 border-b border-gray-200" />
+                </tr>,
+                ...sec.duties.map((d) => (
                 <tr key={d.id}>
                   <th className="sticky left-0 z-10 bg-gray-50 border-b border-r border-gray-200 px-3 py-2 text-left align-top">
                     <span className="text-xs font-semibold text-gray-700">{d.name}</span>
-                    <span className="block text-[11px] font-normal text-gray-400">{d.need}</span>
                   </th>
                   {shown.map((e) => (
                     <DutyCell
                       key={e.id}
                       names={assigned(e, d)}
-                      need={d.need}
                       clashed={(n) => clashes.flagged.has(`${e.id}|${norm(n)}`)}
                       suggestions={allNames}
                       onAdd={(raw) => addName(e, d, raw)}
@@ -410,7 +426,8 @@ export default function RosterClient({
                     />
                   ))}
                 </tr>
-              ))}
+                )),
+              ])}
             </tbody>
           </table>
         </div>
@@ -464,21 +481,18 @@ export default function RosterClient({
 
 function DutyCell({
   names,
-  need,
   clashed,
   suggestions,
   onAdd,
   onRemove,
 }: {
   names: string[];
-  need: number;
   clashed: (name: string) => boolean;
   suggestions: string[];
   onAdd: (raw: string) => void;
   onRemove: (idx: number) => void;
 }) {
   const [text, setText] = useState("");
-  const missing = need - names.length;
 
   function commit() {
     if (text.trim()) onAdd(text);
@@ -514,11 +528,6 @@ function DutyCell({
             );
           })}
         </ol>
-      )}
-      {missing > 0 && (
-        <span className="inline-block text-[10px] font-medium text-amber-800 bg-amber-100 rounded-full px-2 py-0.5 mb-1">
-          {names.length ? `Need ${missing} more` : `Need ${missing}`}
-        </span>
       )}
       <input
         value={text}
@@ -557,7 +566,7 @@ function DutyEditor({ duties, onSaved }: { duties: DutyDef[]; onSaved: (d: DutyD
 
   async function save() {
     const clean = list
-      .map((d) => ({ ...d, name: d.name.trim(), need: Math.max(1, Math.min(9, Number(d.need) || 1)) }))
+      .map((d) => ({ ...d, name: d.name.trim() }))
       .filter((d) => d.name);
     setBusy(true);
     setError(null);
@@ -581,7 +590,7 @@ function DutyEditor({ duties, onSaved }: { duties: DutyDef[]; onSaved: (d: DutyD
     <div className="bg-white border border-gray-200 rounded-xl p-4 mb-5">
       <p className="text-xs font-semibold uppercase tracking-wide text-gray-500 mb-1">Duties</p>
       <p className="text-xs text-gray-500 mb-3">
-        Rename, reorder, set how many people each duty needs, or add new ones. Renaming keeps the names already assigned.
+        Rename, reorder, choose Pre-event or During event, or add new ones. Renaming keeps the names already assigned.
       </p>
       <div className="space-y-2">
         {list.map((d, i) => (
@@ -596,17 +605,16 @@ function DutyEditor({ duties, onSaved }: { duties: DutyDef[]; onSaved: (d: DutyD
               aria-label="Duty name"
               className="flex-1 min-w-0 px-2.5 py-1.5 border border-gray-200 rounded-md text-sm focus:ring-2 focus:ring-blue-500 outline-none"
             />
-            <label className="text-xs text-gray-500 flex items-center gap-1">
-              Need
-              <input
-                type="number"
-                min={1}
-                max={9}
-                value={d.need}
-                onChange={(e) => update(i, { need: Number(e.target.value) })}
-                className="w-14 px-2 py-1.5 border border-gray-200 rounded-md text-sm focus:ring-2 focus:ring-blue-500 outline-none"
-              />
-            </label>
+            <select
+              value={d.phase}
+              onChange={(e) => update(i, { phase: e.target.value as DutyPhase })}
+              aria-label="Section"
+              className="px-2 py-1.5 border border-gray-200 rounded-md text-sm bg-white focus:ring-2 focus:ring-blue-500 outline-none"
+            >
+              {DUTY_PHASES.map((p) => (
+                <option key={p.value} value={p.value}>{p.label}</option>
+              ))}
+            </select>
             <button
               type="button"
               onClick={() => setList((prev) => prev.filter((_, j) => j !== i))}
@@ -620,7 +628,7 @@ function DutyEditor({ duties, onSaved }: { duties: DutyDef[]; onSaved: (d: DutyD
       <div className="flex flex-wrap items-center gap-3 mt-3">
         <button
           type="button"
-          onClick={() => setList((prev) => [...prev, { id: newId(), name: "", need: 1 }])}
+          onClick={() => setList((prev) => [...prev, { id: newId(), name: "", phase: "during" }])}
           className="text-sm font-medium text-blue-600 hover:text-blue-700"
         >
           + Add duty

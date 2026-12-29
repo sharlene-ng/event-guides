@@ -41,17 +41,22 @@ export function matchesFilter(
 // ---- Duty roster ----
 // Duties (rows of the roster) are stored as JSON in Settings under "duties".
 // `id` is stable so renaming a duty keeps the names already assigned.
-export type DutyDef = { id: string; name: string; need: number };
+export type DutyPhase = "pre" | "during";
+export type DutyDef = { id: string; name: string; phase: DutyPhase };
+export const DUTY_PHASES: { value: DutyPhase; label: string }[] = [
+  { value: "pre", label: "Pre-event" },
+  { value: "during", label: "During event" },
+];
 
 export const DUTY_KEY = "duties";
 
 export const DEFAULT_DUTIES: DutyDef[] = [
-  { id: "nametag", name: "Nametag", need: 1 },
-  { id: "table", name: "Table arrangement", need: 2 },
-  { id: "coffee", name: "Coffee & snacks", need: 1 },
-  { id: "registration", name: "Registrations", need: 1 },
-  { id: "av", name: "AV console", need: 2 },
-  { id: "testimonial", name: "Testimonials", need: 1 },
+  { id: "nametag", name: "Nametag", phase: "pre" },
+  { id: "table", name: "Table arrangement", phase: "pre" },
+  { id: "coffee", name: "Coffee & snacks", phase: "pre" },
+  { id: "registration", name: "Registrations", phase: "during" },
+  { id: "av", name: "AV console", phase: "during" },
+  { id: "testimonial", name: "Testimonials", phase: "during" },
 ];
 
 export function dutiesFromSettings(settings: Record<string, string>): DutyDef[] {
@@ -64,7 +69,9 @@ export function dutiesFromSettings(settings: Record<string, string>): DutyDef[] 
       .map((d) => ({
         id: String(d?.id || ""),
         name: String(d?.name || "").trim(),
-        need: Math.max(1, Math.min(9, Number(d?.need) || 1)),
+        phase: (d?.phase === "pre" || d?.phase === "during"
+          ? d.phase
+          : DEFAULT_DUTIES.find((x) => x.id === d?.id)?.phase || "during") as DutyPhase,
       }))
       .filter((d) => d.id && d.name);
   } catch {
