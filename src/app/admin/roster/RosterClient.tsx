@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { colorForEventName } from "@/lib/colors";
 import { DUTY_KEY, DUTY_PHASES, type DutyDef, type DutyPhase } from "@/lib/options";
 
@@ -64,6 +64,26 @@ function overlaps(a: RosterEvent, b: RosterEvent): boolean {
 }
 function inMonth(e: RosterEvent, key: string): boolean {
   return monthKey(e.date) <= key && key <= monthKey(e.endDate);
+}
+function ymd(d: Date): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+function addDays(s: string, n: number): string {
+  const d = parse(s);
+  d.setDate(d.getDate() + n);
+  return ymd(d);
+}
+// Monday of the week that contains this date.
+function mondayOf(s: string): string {
+  const d = parse(s);
+  return addDays(s, -((d.getDay() + 6) % 7));
+}
+function weekLabel(monday: string): string {
+  const a = parse(monday);
+  const b = parse(addDays(monday, 6));
+  const sameYear = a.getFullYear() === b.getFullYear();
+  const left = `${a.getDate()} ${MONTHS[a.getMonth()]}${sameYear ? "" : ` ${a.getFullYear()}`}`;
+  return `${left} – ${b.getDate()} ${MONTHS[b.getMonth()]} ${b.getFullYear()}`;
 }
 function norm(name: string): string {
   return name.trim().toLowerCase();
@@ -131,6 +151,21 @@ export default function RosterClient({
     const d = new Date();
     return `${todayKey}-${String(d.getDate()).padStart(2, "0")}`;
   }, [todayKey]);
+  // Week (Mon–Sun) or month view. Remembered on this device.
+  const [view, setViewState] = useState<"week" | "month">("week");
+  useEffect(() => {
+    try {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- restore saved choice after hydration
+      if (localStorage.getItem("rosterView") === "month") setViewState("month");
+    } catch {}
+  }, []);
+  const setView = (v: "week" | "month") => {
+    setViewState(v);
+    try {
+      localStorage.setItem("rosterView", v);
+    } catch {}
+  };
+  const [week, setWeek] = useState(() => mondayOf(todayDate));
   // Workshops for the filter: one entry per group, with its upcoming count.
   const groups = useMemo(() => {
     const m = new Map<string, { name: string; count: number }>();
@@ -148,12 +183,16 @@ export default function RosterClient({
   }, [events, todayDate, readOnly, off]);
   const groupLabel = groups.find((g) => g.key === group)?.name || "";
   // What's on screen: one month, or every upcoming run of the chosen workshop.
+  const weekEnd = addDays(week, 6);
   const allMonthEvents = group
     ? events.filter((e) => norm(groupName(e)) === group && e.endDate >= todayDate)
-    : events.filter((e) => inMonth(e, month));
+    : view === "week"
+      ? events.filter((e) => e.date <= weekEnd && week <= e.endDate)
+      : events.filter((e) => inMonth(e, month));
   // The team never sees bookings an admin has switched off.
   const monthEvents = readOnly ? allMonthEvents.filter((e) => !off.has(e.id)) : allMonthEvents;
-  const scopeLabel = group ? groupLabel : monthLabel(month);
+  const periodLabel = view === "week" ? weekLabel(week) : monthLabel(month);
+  const scopeLabel = group ? groupLabel : periodLabel;
   const activeEvents = monthEvents.filter((e) => !isOff(e));
   const shown = unfilledOnly
     ? monthEvents.filter((e) => isOff(e) || filledCount(e) < duties.length)
@@ -361,7 +400,7 @@ export default function RosterClient({
             className={`${btn} pr-7 max-w-[16rem] ${group ? "!bg-blue-50 !border-blue-300 !text-blue-800" : ""}`}
             aria-label="Choose a workshop"
           >
-            <option value="">All workshops (by month)</option>
+            <option value="">All workshops</option>
             {groups.map((g) => (
               <option key={g.key} value={g.key}>
                 {g.name} ({g.count})
@@ -369,11 +408,40 @@ export default function RosterClient({
             ))}
           </select>
           {!group && (
-          <div className="inline-flex items-center rounded-md border border-gray-300 bg-white overflow-hidden">
-            <button type="button" onClick={() => setMonth(shiftMonth(month, -1))} className="px-2.5 py-1.5 text-gray-600 hover:bg-gray-50" aria-label="Previous month">‹</button>
-            <span className="px-2 text-sm font-semibold text-gray-800 min-w-[9rem] text-center">{monthLabel(month)}</span>
-            <button type="button" onClick={() => setMonth(shiftMonth(month, 1))} className="px-2.5 py-1.5 text-gray-600 hover:bg-gray-50" aria-label="Next month">›</button>
+          <div className="inline-flex rounded-md border border-gray-300 bg-white overflow-hidden text-sm">
+            {(["week", "month"] as const).map((v) => (
+              <button
+                key={v}
+                type="button"
+                onClick={() => setView(v)}
+                className={`px-3 py-1.5 font-medium ${view === v ? "bg-gray-900 text-white" : "text-gray-600 hover:bg-gray-50"}`}
+              >
+                {v === "week" ? "Week" : "Month"}
+              </button>
+            ))}
           </div>
+          )}
+          {!group && (
+          <div className="inline-flex items-center rounded-md border border-gray-300 bg-white overflow-hidden">
+            <button
+              type="button"
+              onClick={() => (view === "week" ? setWeek(addDays(week, -7)) : setMonth(shiftMonth(month, -1)))}
+              className="px-2.5 py-1.5 text-gray-600 hover:bg-gray-50"
+              aria-label={view === "week" ? "Previous week" : "Previous month"}
+            >‹</button>
+            <span className="px-2 text-sm font-semibold text-gray-800 min-w-[9rem] text-center">{periodLabel}</span>
+            <button
+              type="button"
+              onClick={() => (view === "week" ? setWeek(addDays(week, 7)) : setMonth(shiftMonth(month, 1)))}
+              className="px-2.5 py-1.5 text-gray-600 hover:bg-gray-50"
+              aria-label={view === "week" ? "Next week" : "Next month"}
+            >›</button>
+          </div>
+          )}
+          {!group && view === "week" && week !== mondayOf(todayDate) && (
+            <button type="button" onClick={() => setWeek(mondayOf(todayDate))} className={btn}>
+              This week
+            </button>
           )}
           {!readOnly && (
           <button type="button" onClick={() => setUnfilledOnly((v) => !v)} className={`${btn} ${unfilledOnly ? "!bg-amber-50 !border-amber-300 !text-amber-800" : ""}`}>
@@ -406,8 +474,10 @@ export default function RosterClient({
           {monthEvents.length === 0
             ? group
               ? `No upcoming bookings for ${groupLabel}.`
-              : `No confirmed bookings in ${monthLabel(month)}.`
-            : `Every booking ${group ? "for this workshop" : "this month"} is fully staffed. 🎉`}
+              : view === "week"
+                ? "No confirmed bookings this week."
+                : `No confirmed bookings in ${monthLabel(month)}.`
+            : `Every booking ${group ? "for this workshop" : view === "week" ? "this week" : "this month"} is fully staffed. 🎉`}
         </div>
       ) : (
         <div className="overflow-x-auto bg-white border border-gray-200 rounded-xl">
