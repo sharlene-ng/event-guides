@@ -8,6 +8,7 @@ import SearchBar from "@/components/SearchBar";
 const links = [
   { href: "/", label: "Calendar" },
   { href: "/sop", label: "Playbook" },
+  { href: "/roster", label: "Duty Roster" },
   { href: "/contacts", label: "Key Contacts" },
   { href: "/resources", label: "Resources" },
 ];

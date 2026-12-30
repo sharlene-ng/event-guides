@@ -86,11 +86,14 @@ export default function RosterClient({
   initialDuties,
   ninthColor,
   initialOff,
+  readOnly = false,
 }: {
   events: RosterEvent[];
   initialDuties: DutyDef[];
   ninthColor: string;
   initialOff: string[];
+  /** Team view: no editing, switched-off bookings hidden. */
+  readOnly?: boolean;
 }) {
   const [events, setEvents] = useState(initialEvents);
   const [duties, setDuties] = useState(initialDuties);
@@ -133,6 +136,7 @@ export default function RosterClient({
     const m = new Map<string, { name: string; count: number }>();
     for (const e of events) {
       if (e.endDate < todayDate) continue;
+      if (readOnly && off.has(e.id)) continue;
       const name = groupName(e);
       const k = norm(name);
       const g = m.get(k) || { name, count: 0 };
@@ -141,12 +145,14 @@ export default function RosterClient({
       m.set(k, g);
     }
     return [...m.entries()].map(([key, g]) => ({ key, ...g })).sort((a, b) => a.name.localeCompare(b.name));
-  }, [events, todayDate]);
+  }, [events, todayDate, readOnly, off]);
   const groupLabel = groups.find((g) => g.key === group)?.name || "";
   // What's on screen: one month, or every upcoming run of the chosen workshop.
-  const monthEvents = group
+  const allMonthEvents = group
     ? events.filter((e) => norm(groupName(e)) === group && e.endDate >= todayDate)
     : events.filter((e) => inMonth(e, month));
+  // The team never sees bookings an admin has switched off.
+  const monthEvents = readOnly ? allMonthEvents.filter((e) => !off.has(e.id)) : allMonthEvents;
   const scopeLabel = group ? groupLabel : monthLabel(month);
   const activeEvents = monthEvents.filter((e) => !isOff(e));
   const shown = unfilledOnly
@@ -323,22 +329,30 @@ export default function RosterClient({
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-      <Link href="/admin" className="inline-flex items-center gap-1 text-sm text-gray-500 hover:text-gray-700 mb-5">
-        ← Admin
-      </Link>
+      {!readOnly && (
+        <Link href="/admin" className="inline-flex items-center gap-1 text-sm text-gray-500 hover:text-gray-700 mb-5">
+          ← Admin
+        </Link>
+      )}
 
       <div className="flex flex-wrap items-end justify-between gap-3 mb-5">
         <div>
-          <span className="inline-flex items-center gap-1.5 bg-amber-50 text-amber-700 text-xs font-medium px-2.5 py-1 rounded-full mb-2">
-            🔐 Admin
-          </span>
+          {!readOnly && (
+            <span className="inline-flex items-center gap-1.5 bg-amber-50 text-amber-700 text-xs font-medium px-2.5 py-1 rounded-full mb-2">
+              🔐 Admin
+            </span>
+          )}
           <h1 className="text-2xl sm:text-3xl font-bold text-gray-900">Duty roster</h1>
+          {readOnly ? (
+            <p className="text-sm text-gray-500 mt-1">Who&apos;s on duty for each event. Ask the admin to make changes.</p>
+          ) : (
           <p className="text-sm text-gray-500 mt-1">
             Type a name and press Enter. Saves automatically.
             {saveState === "saving" && <span className="ml-2 text-gray-400">Saving…</span>}
             {saveState === "saved" && <span className="ml-2 text-emerald-600">✓ Saved</span>}
             {saveState === "error" && <span className="ml-2 text-rose-600">Not saved: {error}</span>}
           </p>
+          )}
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <select
@@ -361,19 +375,23 @@ export default function RosterClient({
             <button type="button" onClick={() => setMonth(shiftMonth(month, 1))} className="px-2.5 py-1.5 text-gray-600 hover:bg-gray-50" aria-label="Next month">›</button>
           </div>
           )}
+          {!readOnly && (
           <button type="button" onClick={() => setUnfilledOnly((v) => !v)} className={`${btn} ${unfilledOnly ? "!bg-amber-50 !border-amber-300 !text-amber-800" : ""}`}>
             {unfilledOnly ? "✓ " : ""}Unfilled only
           </button>
+          )}
+          {!readOnly && (
           <button type="button" onClick={() => setEditingDuties((v) => !v)} className={btn}>
             ⚙ Duties
           </button>
+          )}
           <button type="button" onClick={exportExcel} disabled={!activeEvents.length} className={`${btn} disabled:opacity-50`}>
             ⬇ Excel
           </button>
         </div>
       </div>
 
-      {editingDuties && (
+      {editingDuties && !readOnly && (
         <DutyEditor
           duties={duties}
           onSaved={(d) => {
@@ -442,7 +460,7 @@ export default function RosterClient({
                         </span>
                         <span className="text-[10px] text-gray-500 tabular-nums">{filled}/{duties.length}</span>
                       </div>
-                      <OnOff on onClick={() => toggleOff(e)} />
+                      {!readOnly && <OnOff on onClick={() => toggleOff(e)} />}
                     </th>
                   );
                 })}
@@ -467,6 +485,7 @@ export default function RosterClient({
                     <DutyCell
                       key={e.id}
                       names={assigned(e, d)}
+                      readOnly={readOnly}
                       clashed={(n) => clashes.flagged.has(`${e.id}|${norm(n)}`)}
                       suggestions={allNames}
                       onAdd={(raw) => addName(e, d, raw)}
@@ -547,12 +566,14 @@ function OnOff({ on, onClick }: { on: boolean; onClick: () => void }) {
 
 function DutyCell({
   names,
+  readOnly,
   clashed,
   suggestions,
   onAdd,
   onRemove,
 }: {
   names: string[];
+  readOnly: boolean;
   clashed: (name: string) => boolean;
   suggestions: string[];
   onAdd: (raw: string) => void;
@@ -582,19 +603,22 @@ function DutyCell({
                 <span className="text-gray-400 tabular-nums">{i + 1}.</span>
                 <span className="truncate">{n}</span>
                 {bad && <span aria-hidden>⚠</span>}
-                <button
+                {!readOnly && <button
                   type="button"
                   onClick={() => onRemove(i)}
                   aria-label={`Remove ${n}`}
                   className="ml-0.5 w-4 h-4 rounded-full text-gray-400 hover:text-rose-600 hover:bg-white leading-none"
                 >
                   ×
-                </button>
+                </button>}
               </li>
             );
           })}
         </ol>
       )}
+      {readOnly ? (
+        names.length === 0 && <span className="block text-xs text-gray-300 px-1.5 py-1">—</span>
+      ) : (
       <input
         value={text}
         onChange={(e) => setText(e.target.value)}
@@ -610,6 +634,7 @@ function DutyCell({
         aria-label="Add a person"
         className="block w-full text-xs px-1.5 py-1 rounded border border-transparent hover:border-gray-200 focus:border-blue-400 focus:ring-1 focus:ring-blue-400 outline-none placeholder:text-gray-300 bg-transparent"
       />
+      )}
     </td>
   );
 }
